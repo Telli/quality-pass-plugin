@@ -33,6 +33,16 @@ Numbers from the built output / profiles, before values only at this stage.
 
 Each with pattern-1 result (path importers) and pattern-2 result (symbol/string/glob references). Only items with both results empty are eligible. List "NOT dead" surprises too.
 
+## Test suite
+
+Shape: `<frameworks, projects by level, test and case counts, total and slowest durations, parallel settings; source of each number>`
+
+| ID | Class | Tests (`path:line`) | Evidence | Survivor / replacement | Action |
+|---|---|---|---|---|---|
+| QP-<stable hash> | redundant | ... | mutation applied at `path:line`; candidate and survivor results | `<surviving test>` | delete / merge / rewrite / keep |
+
+Classes: cannot fail · redundant · over-specified · wrong level · nondeterministic or slow · over-engineered support · gap. Only demonstrated rows enter the plan. List the exact identities proposed for removal, the gaps to fill first, and tests examined and deliberately kept.
+
 ## Architecture: do-not-touch list and approved-shape changes
 
 ## Execution plan (needs approval)
@@ -40,7 +50,7 @@ Each with pattern-1 result (path importers) and pattern-2 result (symbol/string/
 1. Security + bugs, with regression tests in the same fix: ...
 2. Bundle/render: ...
 3. Dead code: ...
-4. Additional invariant coverage not already included with fixes: ...
+4. Test suite: gaps filled, then determinism, deletions, merges, rewrites, support code (removal list attached): ...
 5. Structural: ...
 
 ---
@@ -50,6 +60,7 @@ Each with pattern-1 result (path importers) and pattern-2 result (symbol/string/
 ## Shipped (per gated commit)
 
 - `<sha>` <phase>: <finding IDs and what>, gate: <verbatim summary line and results.json path>
+- Test removals: `<sha>` removed `<n>` identities, added `<n>`; `audit_tests.py removed` status; coverage/mutation diff status; baseline replaced at `<sha>` and why
 
 ## Saved progress
 

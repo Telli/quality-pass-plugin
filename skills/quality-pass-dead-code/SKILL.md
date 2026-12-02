@@ -3,7 +3,7 @@ name: quality-pass-dead-code
 description: Use when removing unused files, exports, components, packages, or tests from a codebase — "delete dead code", "remove unused", "clean up leftovers" — or when a reviewer has produced a list of dead-code candidates that must be verified before deletion.
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   part-of: quality-pass
 ---
 
@@ -21,7 +21,7 @@ Read [gate comparison](../quality-pass/references/gate-configuration.md) and [sa
 2. **Pattern 2 — symbol and string.** Search for every exported identifier, plus string references: dynamic `import()`, route tables, DI/service registration, reflection/attributes, config files, test-runner globs, CI workflows, Dockerfiles.
 3. **Either search finds a live user → keep it**, and write it in the report under "NOT dead".
 4. Delete the file/export **and its tests**. Remove a package only after its last importer is gone.
-5. After the last deletion run the full gate (`../quality-pass/scripts/gate.sh`). Fix or revert new failures. If removing dead tests intentionally reduces counts, review and record that coverage change explicitly before deliberately replacing a baseline; never conceal a regression or treat unknown failure equivalence as pre-existing.
+5. After the last deletion run the full gate (`../quality-pass/scripts/gate.sh`). Fix or revert new failures. If removing dead tests intentionally reduces counts, confirm with `../quality-pass/scripts/audit_tests.py removed --approved <list>` that only those tests stopped executing, and record that coverage change explicitly before deliberately replacing a baseline; never conceal a regression or treat unknown failure equivalence as pre-existing.
 6. Report: files, line count removed, packages removed, and the "NOT dead" surprises with the reference that saved them. A rejected candidate is stated in the commit body **and** back to whoever produced the list (report, reviewer, tech lead), even when they said not to re-search; a wrong "certain" verdict is a finding about the review, not a private judgment call.
 
 ## Classic false positives (pattern 1 misses these, pattern 2 catches them)

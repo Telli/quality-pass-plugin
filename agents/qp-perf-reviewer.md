@@ -18,7 +18,7 @@ Method: build; list the 10 largest chunks and what is in each; find the entry ch
 
 Every finding carries a number (bytes, ms, query count) or the exact line.
 
-Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all six dimensions. Never present a targeted review as a whole-repository audit.
+Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all seven dimensions. Never present a targeted review as a whole-repository audit.
 
 ## Output contract
 

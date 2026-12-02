@@ -26,6 +26,8 @@ Example JSON input for `scripts/review.py record --input /path/to/finding.json`:
 
 For suspected findings, say what remains untested. A code inspection can demonstrate a deterministic defect when the precise inputs, execution path, expected/actual result, and repeatable inspection or diagnostic command are recorded. Performance findings need the actual measured output, environment, and command. A failed reproduction rejects or narrows the claim; never invent a rejection or a measurement.
 
+Test-suite findings use dimension `tests` with the test file as `file` and the test's identity as `anchor`. A deletion candidate is demonstrated only by its survivor proof: `reproduction` holds the mutation applied (production `file:line`) and `observed_result` holds the candidate's and the named survivor's results against it. List the production file and the surviving test's file in `related_files` so a change to either reopens the finding.
+
 ## Resume
 
 1. Run `python scripts/review.py --dir /path/to/app status` and inspect the working diff before continuing. The helper hashes primary and related files, invalidates affected approvals when they change, and marks findings `needs-reverification`. It cannot infer unlisted dependencies: update related files whenever scope expands.

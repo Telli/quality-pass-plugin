@@ -30,6 +30,8 @@ Example portable JSON configuration:
 }
 ```
 
+A .NET repository that opts into Microsoft.Testing.Platform in `global.json` needs an explicit test gate, because discovery uses the VSTest logger syntax: `["dotnet", "test", "--project", "tests/Api.Tests/Api.Tests.csproj", "--no-build", "--report-trx", "--results-directory", "{report_dir}"]` with `{"format": "trx", "path": "{report_dir}/*.trx"}` (requires the TRX report extension in the test project).
+
 Use Jest flags only when the project's runner supports them. Supported report formats are JUnit XML, .NET TRX, Jest JSON, and Go `test -json`. `{report}` and `{report_dir}` are unique to this gate run; `{log}` is its captured output, and `{python}` is the interpreter running the gate. Shell commands must quote path placeholders when paths may contain spaces. Native argv avoids that quoting requirement. Reports must reside under the selected repository and must have been produced by the current command. Malformed, missing, duplicate-identity, or stale reports cannot establish equivalence. Structured test gates with zero tests are `NO_TESTS`.
 
 ## Baselines
@@ -39,5 +41,7 @@ Use Jest flags only when the project's runner supports them. Supported report fo
 Comparison requires unchanged gate configuration. New/changed failure identities or assertion details are regressions. Fewer executed tests are a regression even if the test command turns green. An unchanged red gate is only equivalent when both current and baseline reports identify failures and their details with a normal test-failure exit code. Otherwise report **failure equivalence unknown**. Do not infer identity from matching command names, exit codes, or red status. Counts include total, passed, failed, and skipped; reports that do not expose a category cannot prove it ran.
 
 The runner continues to exit 1 for failing required gates, including identified pre-existing failures. It never turns an existing red into a passing check. Exit 2 means invalid configuration/no gates, and 130 means interrupted. Optional skips do not turn the entire environment into a fully verified workflow. New regressions, missing tools, timeouts, or unknown equivalence block a claim of no worse than baseline.
+
+An approved test removal lowers the executed count and therefore reports a regression. Reconcile it before replacing the baseline: `python scripts/audit_tests.py removed --approved <list>` compares test identities between `baseline.json` and `latest.json` and reports `MATCH` only when exactly the approved tests disappeared.
 
 Existing baselines are not silently replaced. Use `--baseline --replace-baseline` only after explicitly reviewing why the baseline/configuration or intentional test-count reduction changed. Preserve the previous run result and explain the change in the report. Never refresh a baseline to conceal a regression.
