@@ -7,6 +7,7 @@
 - `scripts/audit_tests.py`: `inventory` lists test cases with duplicate groups, per-test and per-file leads, fixture inheritance chains, and support-code size; `removed` reconciles the test identities that stopped executing against the approved list before a baseline is replaced; `coverage-diff` (Cobertura) and `mutation-diff` (Stryker JSON) report lines, branches, and mutants no longer covered or detected.
 - `review.py scope --dimension` records a pass restricted to named dimensions. Standard and full modes now cover seven dimensions.
 - Phase 2 step 4 is now test-suite repair (fill gaps, fix determinism, delete, merge, rewrite, simplify support) and precedes structural refactors. The report template gained a test-suite section.
+- Added a user guide (`docs/USER_GUIDE.md`): install, choosing a skill, what each produces, gate configuration, and troubleshooting.
 - New reference `test-audit.md` with finding classes, the evidence each needs, ASP.NET Core guidance, VSTest and Microsoft.Testing.Platform commands, redesign recipes, and sources. Gate configuration documents an explicit `.NET` test gate for Microsoft.Testing.Platform repositories.
 
 ## 1.1.0 — Unreleased

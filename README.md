@@ -4,6 +4,8 @@ An evidence-first quality pass for existing codebases, packaged as a Claude Code
 
 The method: **review with evidence → verify every claim yourself → fix in return-on-effort order, one green-gated commit per phase.** It has run on three production codebases (React + .NET, React + Node) and found multi-tenant data leaks, cut ~26% of first-paint JS, and removed 3,500–9,000 dead lines per pass without behavior changes.
 
+New here? Start with the **[user guide](docs/USER_GUIDE.md)**: install, which skill to use, what each one produces, and troubleshooting.
+
 ## What's inside
 
 | Skill | Invoke (Claude Code) | Invoke (Codex) | Does |
@@ -128,6 +130,7 @@ scripts/install-codex.sh
 scripts/install-codex.py, install-codex.ps1       safe single-skill/copy installation
 scripts/package-skills.py                        deterministic standalone ZIPs + isolation validation
 scripts/test.py, tests/                          behavioral regression suite (optional JUnit output)
+docs/USER_GUIDE.md                               task-oriented guide for people using the plugin
 ```
 
 Skill frontmatter uses only the portable fields (`name`, `description`, `license`, `metadata`) so the same folders load unchanged in any Agent Skills host. Each skill also carries `agents/openai.yaml` for Codex's skill picker; Claude Code ignores it.
