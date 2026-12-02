@@ -66,6 +66,19 @@ Hunt for bottleneck files everyone touches, not layer dogma.
 - Jobs scheduled but never registered, registrations in the wrong order, config/factory registrations tangled with plain one-liners
 - For big migrations (vertical slices, new state library, framework upgrade): estimate benefit vs cost at team size; recommend "slice-first for new code, strangler for hot spots"; list the do-not-touch set explicitly
 
+## 7. Tests
+
+Report candidates with the evidence each class needs; the executor applies survivor proof before any deletion. Full method, ASP.NET Core guidance, and recipes: [test audit](test-audit.md).
+
+- **Cannot fail**: no assertion, tautologies, asserting what the test's own stub returns, swallowed exceptions, only `NotNull`/"does not throw", permanently skipped or focused-out tests, names claiming behavior the body never checks
+- **Redundant**: identical bodies, bodies differing only in literals, rows in one equivalence class, one behavior re-asserted at a second level without covering a new risk
+- **Over-specified**: interaction verification on internal collaborators or stubs, call counts/order, strict mocks, reflection into privates, exact log/exception text, whole-payload snapshots, expected values that re-implement the production logic
+- **Wrong level**: controllers constructed directly where routing/binding/filters/authorization/serialization is the behavior; queries against a mocked `DbSet` or an in-memory provider; every data permutation through the database; pure logic reachable only end-to-end
+- **Nondeterministic or slow**: sleeps, wall clock, unseeded random, mutable statics, shared state across parallel tests, order dependence, blocking on async, fixed ports
+- **Over-engineered support**: fixture inheritance chains, builders/DSLs/custom assertions with one or two users, DI containers in unit tests, fakes that re-implement querying, interfaces that exist only to be mocked
+- **Gaps**: a security, tenancy, money, or idempotency invariant no test would catch
+- Not findings: naming/layout style on sound tests, library preference, coverage percentage, test count
+
 ## Reviewer output contract
 
 Each reviewer returns exactly this shape, nothing else:

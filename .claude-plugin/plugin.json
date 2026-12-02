@@ -1,10 +1,10 @@
 {
   "name": "quality-pass",
-  "version": "1.1.0",
-  "description": "Evidence-first quality pass for existing codebases: parallel read-only reviews (slop, bugs, security, perf, dead code, architecture), self-verified findings, then gated fixes in return-on-effort order.",
+  "version": "1.2.0",
+  "description": "Evidence-first quality pass for existing codebases: parallel read-only reviews (slop, bugs, security, perf, dead code, architecture, tests), self-verified findings, then gated fixes in return-on-effort order. Includes a test-suite audit that prunes redundant and over-engineered tests with proof.",
   "author": { "name": "telli" },
   "homepage": "https://github.com/telli/quality-pass-plugin",
   "repository": "https://github.com/telli/quality-pass-plugin",
   "license": "MIT",
-  "keywords": ["code-quality", "review", "refactoring", "dead-code", "performance", "security", "de-slop", "agent-skills"]
+  "keywords": ["code-quality", "review", "refactoring", "dead-code", "performance", "security", "testing", "test-audit", "aspnet-core", "de-slop", "agent-skills"]
 }

@@ -12,7 +12,7 @@ import sys
 from common import commit, contained, digest, file_hash, git, source_fingerprint, write_json
 
 STATUSES = {"suspected", "demonstrated", "rejected", "needs-reverification"}
-DIMENSIONS = {"slop", "bugs", "security", "performance", "dead-code", "architecture"}
+DIMENSIONS = {"slop", "bugs", "security", "performance", "dead-code", "architecture", "tests"}
 
 
 def now():
@@ -50,13 +50,17 @@ def scope(root, args):
     mode = args.mode or ("standard" if args.files or args.base else "full")
     if mode == "full" or not (args.files or args.base):
         files.update(tracked_files(root))
-    dimensions = ["bugs", "security"] if mode == "quick" else sorted(DIMENSIONS)
+    dimensions = sorted(set(args.dimension)) or (["bugs", "security"] if mode == "quick" else sorted(DIMENSIONS))
+    if not set(dimensions) <= DIMENSIONS:
+        raise ValueError("Unknown review dimension; choose from " + ", ".join(sorted(DIMENSIONS)))
+    reviewed = "Only " + ", ".join(dimensions) if args.dimension else "All seven dimensions"
     return {"reviewed_commit": current, "source_fingerprint": source_fingerprint(root), "base": args.base,
             "base_commit": base_commit, "feature": args.feature, "mode": mode, "files": sorted(files),
             "dimensions": dimensions, "coverage": {
-                "quick": "Selected changes plus direct callers, tests, authorization boundaries, and contracts; other dimensions not reviewed",
-                "standard": "All six dimensions within selected changes and affected callers, tests, authorization boundaries, and contracts; unrelated code excluded",
-                "full": "All six dimensions across the repository; record any unread areas and unrun measurements",
+                "quick": ("Only " + ", ".join(dimensions) + " in selected" if args.dimension else "Selected")
+                         + " changes plus direct callers, tests, authorization boundaries, and contracts; other dimensions not reviewed",
+                "standard": reviewed + " within selected changes and affected callers, tests, authorization boundaries, and contracts; unrelated code excluded",
+                "full": reviewed + " across the repository; record any unread areas and unrun measurements",
             }[mode], "created_at": now()}
 
 
@@ -190,6 +194,7 @@ def main(argv=None):
     selection.add_argument("--files", action="append", default=[])
     selection.add_argument("--feature")
     selection.add_argument("--mode", choices=["quick", "standard", "full"])
+    selection.add_argument("--dimension", action="append", default=[], help="review only this dimension (repeatable), e.g. tests")
     entry = commands.add_parser("record", help="record a finding JSON document")
     entry.add_argument("--input", required=True)
     approval = commands.add_parser("approve", help="record approval already given by the user")

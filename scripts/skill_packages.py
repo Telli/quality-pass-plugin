@@ -83,7 +83,7 @@ def validate_archive(archive_path):
                     raise ValueError(f"Reference escapes standalone skill: {link}")
                 if not target.exists():
                     raise ValueError(f"Missing standalone reference: {link}")
-        for script in ("gate.py", "review.py"):
+        for script in ("gate.py", "review.py", "audit_tests.py"):
             subprocess.run([sys.executable, str(skill / "scripts" / script), "--help"], cwd=root, check=True, capture_output=True)
         # Run a real gate with no original checkout or sibling skills in the import path.
         fixture = root / "fixture"

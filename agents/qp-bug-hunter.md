@@ -18,7 +18,7 @@ Hunt for:
 
 Method: trace the auth lifecycle end-to-end (login → refresh → logout), every realtime client, every background job, every form that edits server data. Quote the exact lines.
 
-Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all six dimensions. Never present a targeted review as a whole-repository audit.
+Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all seven dimensions. Never present a targeted review as a whole-repository audit.
 
 ## Output contract
 

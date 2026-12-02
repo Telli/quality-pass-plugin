@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 — Unreleased
+
+- Added a **tests** review dimension, the `qp-test-reviewer` agent, and the `quality-pass-tests` skill: audit a test suite for tests that cannot fail, redundant and duplicate tests, over-specified mock-heavy tests, wrong-level tests, nondeterminism, and over-engineered support code, then prune and redesign it in gated commits. ASP.NET Core / C# is the primary target (`WebApplicationFactory`, EF Core, xUnit/NUnit/MSTest); JavaScript/TypeScript, Python, Go, Java, and Kotlin use the same method.
+- New iron rule 7: **survivor proof before every test deletion.** Redundant tests need a named survivor shown red against the guarded behavior; worthless tests need to be shown green against it. Equal coverage is not proof.
+- `scripts/audit_tests.py`: `inventory` lists test cases with duplicate groups, per-test and per-file leads, fixture inheritance chains, and support-code size; `removed` reconciles the test identities that stopped executing against the approved list before a baseline is replaced; `coverage-diff` (Cobertura) and `mutation-diff` (Stryker JSON) report lines, branches, and mutants no longer covered or detected.
+- `review.py scope --dimension` records a pass restricted to named dimensions. Standard and full modes now cover seven dimensions.
+- Phase 2 step 4 is now test-suite repair (fill gaps, fix determinism, delete, merge, rewrite, simplify support) and precedes structural refactors. The report template gained a test-suite section.
+- New reference `test-audit.md` with finding classes, the evidence each needs, ASP.NET Core guidance, VSTest and Microsoft.Testing.Platform commands, redesign recipes, and sources. Gate configuration documents an explicit `.NET` test gate for Microsoft.Testing.Platform repositories.
+
 ## 1.1.0 — Unreleased
 
 - Structured baselines record commits, gate configuration, counts, failure identities/details, and current-run report evidence. Changed failures and reduced execution counts are regressions; unsupported/legacy evidence reports failure equivalence unknown. Existing baselines require explicit replacement.

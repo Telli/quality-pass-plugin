@@ -1,9 +1,9 @@
 ---
 name: quality-pass
-description: Use when asked to review and improve an existing application end-to-end — "clean this up", "remove AI slop", "review for improvements", "is the architecture right", pre-launch hardening, or an inherited/AI-generated codebase that needs a bug hunt, security check, performance pass, dead-code removal, or structural refactoring. Also use when a partial pass (review only, dead-code only) needs the full method as background.
+description: Use when asked to review and improve an existing application end-to-end — "clean this up", "remove AI slop", "review for improvements", "is the architecture right", pre-launch hardening, or an inherited/AI-generated codebase that needs a bug hunt, security check, performance pass, dead-code removal, test-suite audit, or structural refactoring. Also use when a partial pass (review only, dead-code only) needs the full method as background.
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   runtimes: "claude-code, codex, any agent-skills host"
 ---
 
@@ -21,21 +21,23 @@ Take an existing app from "works" to "solid": **review with evidence, verify eve
 4. **Interrupted work is suspect.** Diff against HEAD and run `scripts/review.py status` before resuming. Re-verify findings whose primary files, affected callers, tests, contracts, or configuration changed; do not reuse their stale approvals. Keep reviewed commits, approved IDs, completed fixes, decisions, and gates in saved state.
 5. **Mechanical means mechanical.** In structural refactors, state ownership never moves to hit a line-count target; existing tests must pass unchanged. A failing test after a "mechanical" change means the change altered behavior. Fix the change, never the test.
 6. **Replacement tests must be able to fail.** Any test you add or rewrite gets mutation-checked once: break the code it guards and confirm the test goes red. A test that stays green against a broken implementation is deleted, not kept.
+7. **Survivor proof before every test deletion.** A test removed as redundant needs a named surviving test shown red against the behavior it guarded; a test removed as worthless needs to be shown green against that broken behavior. Reconcile the executed-test identities that disappeared against the approved list before replacing a baseline. Equal coverage is not proof. See [test audit](references/test-audit.md).
 
 ## Phase 0 — Setup (5 minutes)
 
 - Use the current task's existing isolated checkout; create no Git worktree unless explicitly requested. Use a suitable development branch rather than the default branch.
 - Run `scripts/gate.sh --baseline` (in this skill's `scripts/` directory). If detection is wrong for the repo, write the real commands to `.quality-pass/gates` (one per line) and rerun.
 - Note repo shape: apps, packages, test runners and their globs, build outputs.
+- When the tests dimension is in scope, run `scripts/audit_tests.py inventory`; it writes `.quality-pass/test-inventory.json` (duplicate groups, per-test leads, fixture chains) for the test reviewer.
 - Resolve the requested base branch/PR diff, file selection, or feature boundary. Record seed scope and mode with `scripts/review.py scope`; follow [targeted review coverage](references/review-scope.md). Standard is the default for a selected target; full is the default for a whole-codebase request. Quick covers bugs/security with explicit limits.
 
 ## Phase 1 — Review (report only)
 
-Run the mode's reviewers read-only, each covering a dimension from `references/review-dimensions.md`. Standard/full cover all six; quick covers bugs/security:
-slop & honesty · bugs · security & data integrity · performance · dead code · architecture.
+Run the mode's reviewers read-only, each covering a dimension from `references/review-dimensions.md`. Standard/full cover all seven; quick covers bugs/security:
+slop & honesty · bugs · security & data integrity · performance · dead code · architecture · tests.
 
-- Claude Code: use this plugin's agents, which load as `quality-pass:qp-slop-reviewer`, `quality-pass:qp-bug-hunter`, `quality-pass:qp-security-reviewer`, `quality-pass:qp-perf-reviewer`, `quality-pass:qp-dead-code-reviewer`, `quality-pass:qp-architecture-reviewer`. Give each the repo path, reviewed commit, seed scope, mode, affected boundaries, and exclusions.
-- Other runtimes: spawn subagents or fresh sessions with the briefs in `references/reviewer-briefs.md`. If parallelism is unavailable, run them sequentially in fresh contexts; never run all six in one context.
+- Claude Code: use this plugin's agents, which load as `quality-pass:qp-slop-reviewer`, `quality-pass:qp-bug-hunter`, `quality-pass:qp-security-reviewer`, `quality-pass:qp-perf-reviewer`, `quality-pass:qp-dead-code-reviewer`, `quality-pass:qp-architecture-reviewer`, `quality-pass:qp-test-reviewer`. Give each the repo path, reviewed commit, seed scope, mode, affected boundaries, and exclusions; give the test reviewer the inventory path.
+- Other runtimes: spawn subagents or fresh sessions with the briefs in `references/reviewer-briefs.md`. If parallelism is unavailable, run them sequentially in fresh contexts; never run all seven in one context.
 
 Then **you** verify every claim (rule 2), save its record with `scripts/review.py record`, and consolidate into [the report template](references/report-template.md). Include scope limits, stable IDs, reproduction/measured evidence, rejected claims (possibly none), and deliberately deferred work. Reuse unchanged saved decisions. Present the plan and **stop for approval before Phase 2** unless the user already granted it; record actual approval with `review.py approve`.
 
@@ -44,8 +46,8 @@ Then **you** verify every claim (rule 2), save its record with `scripts/review.p
 1. **Security and bug fixes with regression tests** — smallest diffs, highest value. Add each bug's reproducing test alongside its fix; demonstrate failure with the original bug and success with the fix before committing. Include authz/tenant scoping gaps, teardown-on-logout gaps, silent reconnect death, unbounded page sizes.
 2. **Bundle and render wins** — measured from the built output, never guessed.
 3. **Dead-code sweep** — rule 3 per target; delete the tests of deleted code; remove now-unused packages; re-run the full gate after the last deletion.
-4. **Additional invariant coverage** — cover risks not already tested alongside bug fixes; test the real modules, not copies; rule 6 applies.
-5. **Structural refactors** — only the recipes in `references/refactor-recipes.md`, rule 5 applies. Default posture for big migrations: slice-first for new code, strangler for hot spots, never big-bang.
+4. **Test-suite repair** — in the order of `references/test-audit.md`: add invariant coverage not already included with fixes (real modules, not copies; rule 6), remove nondeterminism, delete tests that cannot fail, merge or delete redundant tests, rewrite over-specified and wrong-level tests, then simplify test support code. One commit per kind; rule 7 before every deletion; reconcile removed identities with `scripts/audit_tests.py removed` before replacing the baseline.
+5. **Structural refactors** — only the recipes in `references/refactor-recipes.md`, rule 5 applies. They come after test repair because they depend on tests that survive refactoring. Default posture for big migrations: slice-first for new code, strangler for hot spots, never big-bang.
 
 After each fix commit, rerun gates against that commit and save completed finding IDs, commit, and full gate results with `scripts/review.py complete`. See [resume rules](references/finding-records.md); unresolved baseline failures stay recorded and do not become completed fixes.
 
@@ -67,6 +69,8 @@ One brand name, one accent system, one icon library, both themes. Honest copy on
 | "Moving this state gets the page under N lines" | Line counts never justify ownership moves. (rule 5) |
 | "Tests fail but the refactor is right" | The refactor changed behavior. Fix it. (rule 5) |
 | "The new test passes, good enough" | Break the code; if the test stays green it tests nothing. (rule 6) |
+| "These two tests look the same, delete one" | Run the mutation; the survivor must go red. (rule 7) |
+| "Coverage is unchanged, the deleted tests were redundant" | Coverage counts executed lines, not checked behavior. (rule 7) |
 | "Typecheck was already red, so red is fine" | Only identified equivalent failures can be called pre-existing. Unknown equivalence and new failures block. (rule 1) |
 | "This is a small pass, skip the branch/baseline" | Small passes delete files too. Phase 0 is five minutes. |
 
@@ -75,4 +79,5 @@ One brand name, one accent system, one icon library, both themes. Honest copy on
 - `quality-pass-review` — Phase 1 only, no code changes.
 - `quality-pass-execute` — Phase 2 from an approved report.
 - `quality-pass-dead-code` — the deletion sweep on its own.
+- `quality-pass-tests` — the test-suite audit, pruning, and redesign on its own.
 - `quality-pass-gate` — run and report the gate verbatim.
