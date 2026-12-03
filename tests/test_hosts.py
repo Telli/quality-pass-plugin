@@ -241,6 +241,16 @@ class RetiredSymlinkTests(unittest.TestCase):
             self.assertTrue((target / "qp_old.toml").is_symlink())
 
 
+    def test_retired_ownership_is_dropped_when_nothing_is_recorded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "agents"
+            installer.install_files({"qp_old.toml": "x = 1\n"}, target)
+            installer.install_files({}, target)
+            (target / "qp_old.toml").write_text("x = 1\n")
+            installer.install_files({}, target)
+            self.assertTrue((target / "qp_old.toml").is_file())
+
+
 def generator_digest(text):
     import hashlib
     return hashlib.sha256(text.encode()).hexdigest()

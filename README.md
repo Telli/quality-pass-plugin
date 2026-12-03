@@ -66,9 +66,9 @@ Local checkout, without installing: `claude --plugin-dir /path/to/quality-pass-p
 ### Skills only (Codex and other Agent Skills hosts)
 
 ```bash
-quality-pass-plugin/scripts/install-codex.sh                               # legacy location ~/.codex/skills
-quality-pass-plugin/scripts/install-codex.sh --target ~/.agents/skills     # cross-runtime location
-quality-pass-plugin/scripts/install-codex.sh --skill quality-pass-review --target ~/.agents/skills
+~/.quality-pass-plugin/scripts/install-codex.sh                               # legacy location ~/.codex/skills
+~/.quality-pass-plugin/scripts/install-codex.sh --target ~/.agents/skills     # cross-runtime location
+~/.quality-pass-plugin/scripts/install-codex.sh --skill quality-pass-review --target ~/.agents/skills
 ```
 
 The default installation links all six skills into the retained checkout. `--copy` installs self-contained copies; `--skill NAME` selects independently usable skills and implies `--copy`. Existing files and unrelated links are preserved, and refreshing a modified copied skill fails with a clear message. Python 3.9+ is required, with no third-party Python dependencies. On Windows use `scripts/install-codex.ps1` or `python scripts/install-codex.py`.

@@ -71,7 +71,8 @@ def install_files(files, target):
         if name not in files and not path.is_symlink() and path.is_file() and digest(path.read_bytes()) == recorded:
             path.unlink()
             print(f"removed retired {path}")
-    if record:
+    if record or owned:
+        # Rewrite even when empty so retired entries stop being owned.
         manifest_path.write_text(json.dumps({"schema_version": 1, "files": record}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return errors
 
