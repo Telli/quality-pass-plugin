@@ -26,7 +26,7 @@ Hunt for:
 
 Method: list every route/endpoint with its auth attribute or middleware; for each data-returning handler, find the tenant/owner predicate; grep for pageSize, secret, token, apiKey, password in response DTOs and logs.
 
-Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all six dimensions. Never present a targeted review as a whole-repository audit.
+Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all seven dimensions. Never present a targeted review as a whole-repository audit.
 
 ## Output contract
 

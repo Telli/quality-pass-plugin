@@ -24,7 +24,7 @@ For each hotspot report: size, churn (`git log --oneline --since=6.months -- pat
 
 Also output an explicit **do-not-touch list**: areas that are fine and should not be refactored this pass.
 
-Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all six dimensions. Never present a targeted review as a whole-repository audit.
+Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all seven dimensions. Never present a targeted review as a whole-repository audit.
 
 ## Output contract
 

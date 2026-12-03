@@ -54,7 +54,19 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(scope["reviewed_commit"], self.git("rev-parse", "HEAD"))
         scope = self.run_review("scope", "--files", "caller.py", "--feature", "authorization", "--mode", "standard")
         self.assertEqual(scope["files"], ["caller.py"])
-        self.assertEqual(len(scope["dimensions"]), 6)
+        self.assertEqual(scope["dimensions"], ["architecture", "bugs", "dead-code", "performance", "security", "slop", "tests"])
+
+    def test_dimension_selection_records_a_narrower_review(self):
+        scope = self.run_review("scope", "--dimension", "tests")
+        self.assertEqual((scope["mode"], scope["dimensions"]), ("full", ["tests"]))
+        self.assertTrue(scope["coverage"].startswith("Only tests across the repository"))
+        quick = self.run_review("scope", "--files", "auth.py", "--mode", "quick", "--dimension", "tests")
+        self.assertTrue(quick["coverage"].startswith("Only tests in selected changes"))
+        self.assertIn("Unknown review dimension", self.run_review("scope", "--dimension", "style", expected=2))
+        finding = self.finding()
+        finding.update(dimension="tests", anchor="test_allowed_duplicate")
+        (self.root / "input.json").write_text(json.dumps(finding))
+        self.assertTrue(self.run_review("record", "--input", str(self.root / "input.json"))["id"].startswith("QP-"))
 
     def test_feature_needs_explicit_boundaries_and_invalid_base_fails(self):
         self.assertIn("explicit", self.run_review("scope", "--feature", "auth", expected=2))

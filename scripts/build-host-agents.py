@@ -20,6 +20,7 @@ COMMANDS = {
     "review": ("quality-pass-review", "Review only: ranked, evidence-backed report with no code changes"),
     "execute": ("quality-pass-execute", "Execute an approved quality-pass report, one gated commit per phase"),
     "dead-code": ("quality-pass-dead-code", "Two-pattern verified dead-code deletion sweep"),
+    "tests": ("quality-pass-tests", "Test-suite audit: prune and redesign tests with survivor proof"),
     "gate": ("quality-pass-gate", "Run typecheck/lint/tests/build and report verbatim"),
 }
 

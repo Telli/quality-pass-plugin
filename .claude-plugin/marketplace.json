@@ -6,9 +6,9 @@
     {
       "name": "quality-pass",
       "source": "./",
-      "description": "Evidence-first quality pass: review, verify, fix in return-on-effort order with green gates per phase.",
+      "description": "Evidence-first quality pass: review, verify, fix in return-on-effort order with green gates per phase. Includes a test-suite audit.",
       "category": "code-quality",
-      "keywords": ["review", "refactoring", "dead-code", "performance", "security"]
+      "keywords": ["review", "refactoring", "dead-code", "performance", "security", "testing"]
     }
   ]
 }

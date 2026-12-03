@@ -11,7 +11,7 @@ metadata:
 
 Apply an already-approved plan. If there is no report with verified findings, stop and run `quality-pass-review` first; executing from raw reviewer output violates iron rule 2.
 
-**REQUIRED BACKGROUND:** [quality-pass rules](../quality-pass/SKILL.md), [refactor recipes](../quality-pass/references/refactor-recipes.md), and [saved finding history](../quality-pass/references/finding-records.md). Iron rules 1, 3, 4, 5, 6 apply. Standalone packages include these resources and the [dead-code checklist](../quality-pass-dead-code/SKILL.md).
+**REQUIRED BACKGROUND:** [quality-pass rules](../quality-pass/SKILL.md), [refactor recipes](../quality-pass/references/refactor-recipes.md), and [saved finding history](../quality-pass/references/finding-records.md). Iron rules 1, 3, 4, 5, 6, 7 apply. Standalone packages include these resources, the [dead-code checklist](../quality-pass-dead-code/SKILL.md), and the [test-audit reference](../quality-pass/references/test-audit.md).
 
 ## Steps
 
@@ -20,7 +20,7 @@ Apply an already-approved plan. If there is no report with verified findings, st
    1. Security + bug fixes with regression tests in the same commit; demonstrate each test failing with the original bug and passing with the fix
    2. Bundle/render wins (re-measure the built output after; put before/after numbers in the commit message)
    3. Dead-code sweep — follow the bundled dead-code checklist
-   4. Additional invariant coverage not already included with fixes (mutation-check each: break the code, watch the test fail, restore)
+   4. Test-suite repair in the test-audit order: additional invariant coverage (mutation-check each: break the code, watch the test fail, restore), determinism fixes, then approved deletions, merges, and rewrites with survivor proof per deletion, then support-code simplification. After a commit that removes tests, `../quality-pass/scripts/audit_tests.py removed --approved <list>` must report `MATCH` before `gate.sh --baseline --replace-baseline`
    5. Structural refactors by recipe only
 3. **Per commit**: run `../quality-pass/scripts/gate.sh`, report status/comparison verbatim, then commit. New or unidentified failures, missing tools, timeouts, and coverage reductions block a no-regression claim. After committing, rerun gates and persist the fix SHA, finding IDs, and full result with `../quality-pass/scripts/review.py complete`. Unresolved baseline failures remain recorded instead of being marked completed.
 4. **Hand-off**: append "Shipped", "Deliberately not done", and "Policy going forward" to the report; save a pointer in the runtime's memory/notes if it has one; run the gate one last time and paste it.
@@ -39,4 +39,5 @@ Gate: PASS typecheck · PASS lint · PASS test (1162) · PASS build
 - "I'll batch phases 1–3 into one commit" — no; a revert must be able to target one phase.
 - "Tests fail but the refactor is right" — the refactor changed behavior. Fix the change.
 - "The interrupted agent's output compiles" — diff against HEAD and run the original tests before continuing.
+- "The duplicate test is obviously safe to delete" — show the surviving test red against the behavior first; equal coverage is not proof.
 - "Skip the mutation check, the test obviously works" — a green test against broken code is the most common fake test.

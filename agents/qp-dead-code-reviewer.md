@@ -24,7 +24,7 @@ Known false positives — check before reporting: endpoint handler files paired 
 
 Report line counts per candidate so the executor can order the sweep.
 
-Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all six dimensions. Never present a targeted review as a whole-repository audit.
+Apply the supplied scope/mode to the hunt. Follow affected callers, tests, authorization boundaries, and contracts beyond the diff; record scanned and excluded paths. Quick reviews select bugs/security; standard/full select all seven dimensions. Never present a targeted review as a whole-repository audit.
 
 ## Output contract
 

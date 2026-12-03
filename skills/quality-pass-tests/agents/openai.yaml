@@ -1,0 +1,4 @@
+interface:
+  display_name: "Quality Pass: Tests"
+  short_description: "Audit a test suite, then prune and redesign it with proof"
+  default_prompt: "Audit this repository's tests: inventory them, find tests that cannot fail, duplicates, over-specified mock-heavy tests, wrong-level tests, and over-engineered test support; verify each claim, present the plan, then after approval prune and redesign with survivor proof and a green gate per commit."

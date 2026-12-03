@@ -107,6 +107,9 @@ def run(command):
 
 
 def registered_source_matches(claude, source):
+    # A pinned ref (owner/repo#ref) cannot be compared from the listing, so treat it as unverified.
+    if "#" in source:
+        return False
     result = subprocess.run([claude, "plugin", "marketplace", "list", "--json"], capture_output=True, text=True)
     try:
         entries = json.loads(result.stdout)
@@ -115,6 +118,8 @@ def registered_source_matches(claude, source):
     for entry in entries if isinstance(entries, list) else []:
         if entry.get("name") != MARKETPLACE:
             continue
+        if entry.get("ref") or "#" in str(entry.get("repo", "")):
+            return False
         if entry.get("path"):
             return Path(entry["path"]).resolve() == Path(source).expanduser().resolve()
         return str(entry.get("repo", "")).lower() == source.lower()

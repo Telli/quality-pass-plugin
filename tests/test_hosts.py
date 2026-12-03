@@ -193,6 +193,15 @@ class ClaudeSourceTests(unittest.TestCase):
         self.assertFalse(self.check(local, "telli/quality-pass-plugin"))
         self.assertFalse(self.check([], str(ROOT)))
 
+    def test_pinned_ref_and_unreadable_listing_are_unverified(self):
+        github = [{"name": installer.MARKETPLACE, "source": "github", "repo": "Telli/quality-pass-plugin"}]
+        self.assertFalse(self.check(github, "telli/quality-pass-plugin#v1"))
+        pinned = [{"name": installer.MARKETPLACE, "source": "github", "repo": "Telli/quality-pass-plugin", "ref": "v1"}]
+        self.assertFalse(self.check(pinned, "telli/quality-pass-plugin"))
+        result = unittest.mock.Mock(stdout="Marketplaces:\n  quality-pass-marketplace")
+        with unittest.mock.patch.object(installer.subprocess, "run", return_value=result):
+            self.assertFalse(installer.registered_source_matches("claude", "telli/quality-pass-plugin"))
+
     def test_rerun_on_cli_that_rejects_duplicates_still_updates(self):
         calls = []
 
