@@ -2,6 +2,9 @@
 
 ## 1.2.0 — Unreleased
 
+- Reviewer agents pin model tiers: Claude `opus`/`sonnet` with explicit effort; mapped to `gpt-6.2-astra`/`gpt-6.2-sol` for Codex and `gemini-3.1-pro-preview`/`gemini-3.5-flash` for Gemini CLI via `hosts/models.json`.
+- Native Codex custom agents (`~/.codex/agents/qp_*.toml`) and Gemini CLI subagents (`~/.gemini/agents/qp-*.md`) plus `/quality-pass:*` Gemini commands, generated from `agents/` by `scripts/build-host-agents.py` and checked in CI.
+- `scripts/install.py` (with `install.sh`/`install.ps1`) installs user-wide for Claude Code, Codex, Gemini CLI, and Antigravity CLI; skills go to the shared `~/.agents/skills`. Re-runs refresh only unmodified files it installed.
 - Added a **tests** review dimension, the `qp-test-reviewer` agent, and the `quality-pass-tests` skill: audit a test suite for tests that cannot fail, redundant and duplicate tests, over-specified mock-heavy tests, wrong-level tests, nondeterminism, and over-engineered support code, then prune and redesign it in gated commits. ASP.NET Core / C# is the primary target (`WebApplicationFactory`, EF Core, xUnit/NUnit/MSTest); JavaScript/TypeScript, Python, Go, Java, and Kotlin use the same method.
 - New iron rule 7: **survivor proof before every test deletion.** Redundant tests need a named survivor shown red against the guarded behavior; worthless tests need to be shown green against it. Equal coverage is not proof.
 - `scripts/audit_tests.py`: `inventory` lists test cases with duplicate groups, per-test and per-file leads, fixture inheritance chains, and support-code size; `removed` reconciles the test identities that stopped executing against the approved list before a baseline is replaced; `coverage-diff` (Cobertura) and `mutation-diff` (Stryker JSON) report lines, branches, and mutants no longer covered or detected.
