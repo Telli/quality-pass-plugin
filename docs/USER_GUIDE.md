@@ -336,7 +336,7 @@ The test command ran but reported zero tests. Check the test filter, the runner'
 A baseline is never replaced silently. If the old one is truly out of date, rerun with `--baseline --replace-baseline` and note why in your report.
 
 **"Failure equivalence unknown."**
-The gate cannot tell whether a failing check is failing in the same way as before, usually because the test check has no structured report. Add a `report` entry to that gate.
+The gate cannot tell whether a failing check is failing in the same way as before, usually because the test check has no structured report. Add a `report` entry to that gate. If the message says tests sharing a name fail only in part, give those tests distinct names.
 
 **`REGRESSION: executed test count decreased` after removing tests.**
 This is expected. The removed tests must be reconciled against the approved list before the baseline is updated; the test-audit skill does this for you.

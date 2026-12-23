@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run gates and conservatively compare current-run structured failure evidence."""
 import argparse
+from collections import defaultdict
 from datetime import datetime, timezone
 import glob
 import json
@@ -203,20 +204,62 @@ def load_gates(root, args):
     return discover(root, [], args.timeout), "auto-detected"
 
 
+FRAMEWORK = re.compile(r"[\\/](net(?:coreapp|standard)?\d[^\\/]*)(?=[\\/])", re.IGNORECASE)
+
+
+def split_storage(storage):
+    """Build path without its target framework directory, that framework, and the assembly name."""
+    found = list(FRAMEWORK.finditer(storage))
+    project = storage[:found[-1].start()] + storage[found[-1].end():] if found else storage
+    return project, found[-1].group(1) if found else "", re.split(r"[\\/]", storage)[-1]
+
+
+def distinguish(cases):
+    """Give each case its own identity; return them with the names whose failing occurrence cannot be told apart."""
+    frameworks = defaultdict(set)
+    for case in cases:
+        frameworks[case["project"]].add(case["framework"])
+    groups = defaultdict(list)
+    for case in cases:  # every test of a multi-targeted project names its framework
+        name = f"{case['identity']} ({case['framework']})" if len(frameworks[case["project"]]) > 1 else case["identity"]
+        groups[name].append(case)
+    for name in [name for name, members in groups.items() if len(members) > 1]:
+        members = groups.pop(name)
+        varying = [key for key in ("assembly", "method") if len({case[key] for case in members}) > 1]
+        for case in members:
+            groups[name + "".join(f" ({case[key]})" for key in varying)].append(case)
+    named, ambiguous = {}, []
+    for name, members in sorted(groups.items()):
+        failed = [case for case in members if case["outcome"] == "failed"]
+        if failed and len(failed) < len(members):
+            ambiguous.append(name)
+        # Report order can vary between runs; sorting failures by content keeps numbered names comparable.
+        members.sort(key=lambda case: (case["outcome"] != "failed", case["failure"]))
+        number = 1
+        for index, case in enumerate(members):
+            unique = name
+            while index and (unique == name or unique in groups or unique in named):
+                number += 1
+                unique = f"{name} ({number})"
+            named[unique] = case
+    return named, ambiguous
+
+
 def parse_report(paths, format_):
     counts = {"total": 0, "passed": 0, "failed": 0, "skipped": 0}
-    failures, identities = {}, set()
+    recorded = []
     complete_details = True
 
-    def add(identity, outcome, detail=""):
+    def add(identity, outcome, detail="", storage="", method=""):
         nonlocal complete_details
-        if not identity or identity == "::" or identity in identities:
-            raise ValueError(f"Missing or duplicate test identity: {identity}")
-        identities.add(identity)
+        if not identity or identity == "::":
+            raise ValueError("Report contains a test without a name")
+        project, framework, assembly = split_storage(storage)
+        recorded.append({"identity": identity, "outcome": outcome, "failure": digest(detail) if outcome == "failed" else "",
+                         "project": project, "framework": framework, "assembly": assembly, "method": method})
         counts["total"] += 1
         counts[outcome] += 1
         if outcome == "failed":
-            failures[identity] = digest(detail)
             complete_details &= bool(detail) and (not isinstance(detail, dict) or any(detail.values()))
 
     for path in paths:
@@ -244,14 +287,16 @@ def parse_report(paths, format_):
                 definitions = {}
                 for test in tree.findall(".//t:UnitTest", ns):
                     method = test.find("t:TestMethod", ns)
-                    definitions[test.get("id")] = "::".join([method.get("className", "") if method is not None else "", test.get("name", "")])
+                    definitions[test.get("id")] = ("::".join([method.get("className", "") if method is not None else "", test.get("name", "")]),
+                                                   test.get("storage", ""), method.get("name", "") if method is not None else "")
                 for case in tree.findall(".//t:UnitTestResult", ns):
                     outcome = case.get("outcome")
                     if outcome not in {"Passed", "Failed", "NotExecuted"}:
                         raise ValueError(f"Unsupported TRX outcome: {outcome}")
                     error = case.find("t:Output/t:ErrorInfo", ns)
-                    add(definitions.get(case.get("testId"), case.get("testName", "")), {"Passed": "passed", "Failed": "failed", "NotExecuted": "skipped"}[outcome],
-                        ET.tostring(error, encoding="unicode") if error is not None else "")
+                    identity, storage, method = definitions.get(case.get("testId"), (case.get("testName", ""), "", ""))
+                    add(identity, {"Passed": "passed", "Failed": "failed", "NotExecuted": "skipped"}[outcome],
+                        ET.tostring(error, encoding="unicode") if error is not None else "", storage, method)
                 counters = tree.find(".//t:ResultSummary/t:Counters", ns)
                 if counters is not None:
                     for field, category in {"total": "total", "passed": "passed", "failed": "failed", "notExecuted": "skipped"}.items():
@@ -295,7 +340,9 @@ def parse_report(paths, format_):
                     failed_packages.add(event.get("Package"))
             if failed_packages - failed_tests:
                 raise ValueError("Go report contains unidentified package failures")
-    return {"format": format_, "counts": counts, "failures": failures, "identities": sorted(identities), "complete_failure_details": complete_details}
+    named, ambiguous = distinguish(recorded)
+    return {"format": format_, "counts": counts, "failures": {name: case["failure"] for name, case in named.items() if case["outcome"] == "failed"},
+            "identities": sorted(named), "ambiguous_failures": ambiguous, "complete_failure_details": complete_details and not ambiguous}
 
 
 def stop_process(process):
@@ -454,7 +501,9 @@ def compare(baseline, current):
                 improved |= len(evidence["failures"]) < len(prior["failures"])
         else:
             unknown = True
-            details.append(f"{gate['id']}: failure equivalence unknown")
+            ambiguous = sorted({name for side in (evidence, prior) if side for name in side.get("ambiguous_failures", [])})
+            details.append(f"{gate['id']}: failure equivalence unknown"
+                           + (f"; tests sharing a name fail only in part: {', '.join(ambiguous)}" if ambiguous else ""))
     return {"status": "REGRESSION" if regression else "UNKNOWN" if unknown else "IMPROVED" if improved else "EQUIVALENT", "details": details}
 
 

@@ -202,6 +202,80 @@ class GateTests(unittest.TestCase):
         self.run_gate()
         self.assertEqual(Path(self.latest()["gates"][0]["log"]).read_text(), "#value")
 
+    def trx(self, name, storage, *results):
+        """Report laid out like VSTest's: results are (test id, display name, method, outcome)."""
+        message = "<Output><ErrorInfo><Message>expected 1</Message></ErrorInfo></Output>"
+        path = self.root / name
+        path.write_text('<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>' + "".join(
+            f'<UnitTestResult testId="{id_}" testName="{shown}" outcome="{outcome}">{message if outcome == "Failed" else ""}</UnitTestResult>'
+            for id_, shown, _, outcome in results) + "</Results><TestDefinitions>" + "".join(
+            f'<UnitTest id="{id_}" name="{shown}" storage="{storage}"><TestMethod className="A.C" name="{method}"/></UnitTest>'
+            for id_, shown, method, _ in results) + "</TestDefinitions></TestRun>")
+        return path
+
+    def junit(self, *cases):
+        path = self.root / "names.xml"
+        path.write_text("<testsuite>" + "".join(f'<testcase classname="s" name="{name}">' + (f'<failure message="{failure}"/>' if failure else "")
+                                                + "</testcase>" for name, failure in cases) + "</testsuite>")
+        return gate.parse_report([path], "junit")
+
+    def test_multi_targeted_tests_are_named_by_framework(self):
+        old = self.trx("a.trx", "/src/t/bin/debug/net8.0/t.dll", ("1", "Plain", "Plain", "Passed"), ("2", "Only8", "Only8", "Passed"))
+        new = self.trx("b.trx", "/src/t/bin/debug/net9.0/t.dll", ("1", "Plain", "Plain", "Failed"))
+        result = gate.parse_report([old, new], "trx")
+        self.assertEqual(result["identities"], ["A.C::Only8 (net8.0)", "A.C::Plain (net8.0)", "A.C::Plain (net9.0)"])
+        self.assertEqual(list(result["failures"]), ["A.C::Plain (net9.0)"])
+        self.assertTrue(result["complete_failure_details"])
+        self.assertEqual(gate.split_storage(r"c:\t\bin\Debug\net48\win-x64\t.dll"), (r"c:\t\bin\Debug\win-x64\t.dll", "net48", "t.dll"))
+
+    def test_unrelated_projects_keep_plain_names_and_split_only_on_collision(self):
+        first = self.trx("a.trx", "/src/a/bin/debug/net8.0/a.dll", ("1", "Shared", "Shared", "Passed"), ("2", "OnlyA", "OnlyA", "Passed"))
+        second = self.trx("b.trx", "/src/b/bin/debug/net9.0/b.dll", ("1", "Shared", "Shared", "Passed"))
+        self.assertEqual(gate.parse_report([first, second], "trx")["identities"], ["A.C::OnlyA", "A.C::Shared (a.dll)", "A.C::Shared (b.dll)"])
+
+    def test_rows_sharing_a_display_name_are_split_by_method_then_numbered(self):
+        path = self.trx("a.trx", "/t/bin/debug/net9.0/t.dll", ("1", "Same", "One", "Passed"), ("2", "Same", "Two", "Passed"), ("2", "Same", "Two", "Passed"))
+        self.assertEqual(gate.parse_report([path], "trx")["identities"], ["A.C::Same (One)", "A.C::Same (Two)", "A.C::Same (Two) (2)"])
+
+    def test_numbered_names_avoid_real_ones_and_blank_names_stay_invalid(self):
+        self.assertEqual(self.junit(("x", ""), ("x", ""), ("x (2)", ""))["identities"], ["s::x", "s::x (2)", "s::x (3)"])
+        with self.assertRaisesRegex(ValueError, "without a name"):
+            gate.parse_report([self.jest_report(("", "passed"), name="")], "jest")
+
+    def jest_report(self, *cases, name="/x.test.js"):
+        path = self.root / "names.json"
+        path.write_text(json.dumps({"numTotalTests": len(cases), "testResults": [{"name": name, "assertionResults": [
+            {"fullName": title, "status": status, "failureMessages": ["boom"] if status == "failed" else []} for title, status in cases]}]}))
+        return path
+
+    def test_repeated_jest_titles_count_every_test(self):
+        result = gate.parse_report([self.jest_report(("adds", "passed"), ("adds", "passed"))], "jest")
+        self.assertEqual((result["counts"]["total"], result["identities"]), (2, ["/x.test.js::adds", "/x.test.js::adds (2)"]))
+
+    def test_repeated_names_do_not_fail_a_passing_gate(self):
+        self.reporting_gate()
+        (self.root / "report-source.xml").write_text('<testsuite><testcase classname="s" name="x"/><testcase classname="s" name="x"/></testsuite>')
+        (self.root / "exit").write_text("0")
+        self.run_gate("--baseline")
+        self.assertEqual(self.latest()["gates"][0]["evidence"]["counts"]["passed"], 2)
+
+    def compared(self, before, after):
+        def result(cases):
+            evidence = self.junit(*cases)
+            return {"schema_version": 1, "configuration_hash": "c", "gates": [
+                {"id": "t", "status": "FAIL" if evidence["failures"] else "PASS", "exit_code": int(bool(evidence["failures"])), "evidence": evidence}]}
+        return gate.compare(result(before), result(after))
+
+    def test_repeated_names_are_compared_without_guessing_which_one_failed(self):
+        both, swapped, one = [("x", "a"), ("x", "b")], [("x", "b"), ("x", "a")], [("x", "a"), ("x", "")]
+        self.assertEqual(self.compared(both, swapped)["status"], "EQUIVALENT")  # report order is not evidence
+        self.assertEqual(self.compared(both, [("x", "a"), ("x", "c")])["status"], "REGRESSION")
+        self.assertEqual(self.compared([("x", ""), ("x", "")], one)["status"], "REGRESSION")
+        self.assertEqual(self.compared(both, [("x", "a")])["status"], "REGRESSION")
+        unknown = self.compared(one, one)  # the other occurrence may be the one failing now
+        self.assertEqual(unknown["status"], "UNKNOWN")
+        self.assertIn("s::x", unknown["details"][0])
+
     def test_jest_trx_and_go_failure_identities(self):
         path = self.root / "report"
         path.write_text(json.dumps({"numTotalTests": 1, "testResults": [{"name": "tests.js", "assertionResults": [{"fullName": "reject cross tenant", "status": "failed", "failureMessages": ["expected 403"]}]}]}))

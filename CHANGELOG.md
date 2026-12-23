@@ -9,6 +9,7 @@
   - `status` summarizes gate results and long file lists. New state entries link the run's `results.json` instead of embedding it.
   - `record` refuses a primary file that does not exist unless the claim is rejected, reports missing related files, and applies changed titles, severities, and other fields instead of ignoring them.
   - `scope` includes new files not yet added to Git.
+- Gate reports with repeated test names no longer turn a passing gate into `ERROR`. Tests of multi-targeted .NET projects are named by framework; other repeats are told apart by assembly or method, then numbered. When only some tests sharing a name fail, the comparison stays unknown instead of guessing.
 - `.quality-pass/` gets its own `.gitignore` that exposes only gate definitions, and committed copies of its files no longer make every gate result stale.
 - Reviewer agents pin model tiers: Claude `opus`/`sonnet` with explicit effort; mapped to `gpt-6.2-astra`/`gpt-6.2-sol` for Codex and `gemini-3.1-pro-preview`/`gemini-3.5-flash` for Gemini CLI via `hosts/models.json`.
 - Native Codex custom agents (`~/.codex/agents/qp_*.toml`) and Gemini CLI subagents (`~/.gemini/agents/qp-*.md`) plus `/quality-pass:*` Gemini commands, generated from `agents/` by `scripts/build-host-agents.py` and checked in CI.
