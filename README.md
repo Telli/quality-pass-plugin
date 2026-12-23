@@ -89,11 +89,13 @@ Request a base branch or PR diff, selected paths, or a feature boundary. **Quick
 python skills/quality-pass/scripts/review.py scope --base origin/main --mode standard
 python skills/quality-pass/scripts/review.py scope --files 'src/auth/*' --feature 'tenant authorization' --mode quick
 python skills/quality-pass/scripts/review.py status
+python skills/quality-pass/scripts/review.py dismiss QP-0123456789ab --reason 'Accepted risk until the billing migration'
+python skills/quality-pass/scripts/review.py report --output docs/quality-pass/2026-12-23.md
 ```
 
 The scope helper records seed files and commits; reviewers follow affected boundaries beyond the diff. Findings have stable IDs, per-claim verification, reproductions, validation commands, and observed results. Suspected defects are separate from demonstrated findings. Zero rejected claims is valid. Bug fixes include their regression tests in the same commit.
 
-Local `.quality-pass/state.json` retains reviewed scope, approval already granted by the user, accepted/dismissed findings, completed fixes, and gate results. Watched primary/related files changing marks affected findings for re-verification and invalidates their approvals. See [finding records and resume commands](skills/quality-pass/references/finding-records.md).
+Local `.quality-pass/state.json` retains reviewed scope, approval already granted by the user, dismissed and deferred findings with the user's reasons, completed fixes, and gate results. `report` renders it as Markdown and leaves text outside its markers alone. Watched primary/related files changing marks affected findings for re-verification and invalidates their approvals. See [finding records and resume commands](skills/quality-pass/references/finding-records.md).
 
 ## Test-suite audit
 
@@ -151,7 +153,7 @@ skills/quality-pass/                           orchestrator skill
   references/test-audit.md                     test finding classes, required evidence, ASP.NET Core guidance, recipes
   references/report-template.md
   scripts/gate.sh, gate.ps1, gate.py             portable gate runner with structured baselines
-  scripts/review.py                              scope, finding records, approval/progress history
+  scripts/review.py                              scope, finding records, decisions, progress history, and the generated report
   scripts/audit_tests.py                         test inventory and leads; removed-test, coverage, and mutation reconciliation
 skills/quality-pass-{review,execute,dead-code,tests,gate}/
 agents/qp-*.md                                 Claude Code read-only reviewer agents (source of truth)

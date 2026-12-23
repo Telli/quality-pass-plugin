@@ -42,7 +42,7 @@ slop & honesty · bugs · security & data integrity · performance · dead code 
 - Each reviewer agent pins a model tier for its host (deep reasoning for bugs, security, architecture, tests; a faster model for slop, performance, dead code). If the user asks for a specific model, do not use the pinned agent (Codex gives its preset precedence over a spawn-time model); spawn a generic subagent with that model and the dimension's brief from `references/reviewer-briefs.md`. Gemini CLI's generic subagent always inherits the session model, so there ask the user to switch the session model (`/model`) first; if the generalist agent's model is pinned in Gemini settings, change it there too.
 - Other runtimes, or when those agents are not installed: spawn subagents or fresh sessions with the briefs in `references/reviewer-briefs.md`. If parallelism is unavailable, run them sequentially in fresh contexts; never run all seven in one context.
 
-Then **you** verify every claim (rule 2), save its record with `scripts/review.py record`, and consolidate into [the report template](references/report-template.md). Include scope limits, stable IDs, reproduction/measured evidence, rejected claims (possibly none), and deliberately deferred work. Reuse unchanged saved decisions. Present the plan and **stop for approval before Phase 2** unless the user already granted it; record actual approval with `review.py approve`.
+Then **you** verify every claim (rule 2), save its record with `scripts/review.py record`, and consolidate with `scripts/review.py report --output <file>` plus the hand-written sections of [the report template](references/report-template.md). Include scope limits, stable IDs, reproduction/measured evidence, rejected claims (possibly none), and deliberately deferred work. Reuse unchanged saved decisions. Present the plan and **stop for approval before Phase 2** unless the user already granted it; record actual approval with `review.py approve`, and findings the user declines or postpones with `dismiss` or `defer --reason`.
 
 ## Phase 2 — Execute, in this order, one gated commit per step
 
@@ -56,7 +56,7 @@ After each fix commit, rerun gates against that commit and save all finding IDs 
 
 ## Phase 3 — Hand-off
 
-Write the final report (same template, with what shipped, what was rejected, what was deliberately deferred and why) to the repo's docs or the runtime's memory, so the next session continues the policy: new code follows the new structure, old code migrates when touched. Then run `scripts/gate.sh` one last time and paste it.
+Write the final report (rerun `scripts/review.py report --output <file>` on the same file; same template, with what shipped, what was rejected, what was deliberately deferred and why) to the repo's docs or the runtime's memory, so the next session continues the policy: new code follows the new structure, old code migrates when touched. Then run `scripts/gate.sh` one last time and paste it.
 
 ## Style rules for fixes
 

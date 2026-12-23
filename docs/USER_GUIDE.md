@@ -104,7 +104,7 @@ What happens:
 1. The gate runs and saves a baseline. Anything already failing is listed.
 2. Seven reviewers run. Expect this to take a while on a large repository.
 3. You get a report with ranked findings, each with a `file:line`, its evidence, and a fix size. It also lists rejected claims and work deliberately left out.
-4. **The pass stops and asks for approval.** Read the plan, strike anything you do not want, and approve.
+4. **The pass stops and asks for approval.** Read the plan, strike anything you do not want, and approve. Say why you struck it: "won't fix" and "later" are saved with your reason, so the finding is not raised again unless the code changes.
 5. Fixes are applied in this order, one commit each:
    1. Security and bug fixes, each with a test that fails before the fix and passes after
    2. Bundle and render performance, with measured before and after numbers
@@ -293,8 +293,10 @@ python quality-pass-plugin/skills/quality-pass/scripts/audit_tests.py --dir /pat
 | Script | Commands |
 |---|---|
 | `gate.py` | `--print` shows what would run; `--baseline` saves a baseline; `--project` selects a nested project; `--timeout` sets the per-check limit |
-| `review.py` | `scope`, `record`, `approve`, `complete`, `status` |
+| `review.py` | `scope`, `record`, `approve`, `dismiss`, `defer`, `reopen`, `complete`, `status`, `report` |
 | `audit_tests.py` | `inventory`, `removed`, `coverage-diff`, `mutation-diff` |
+
+`review.py report` prints everything saved about the current pass as a readable report; add `--output docs/quality-pass/<date>.md` to write it to a file. Text you add to that file outside the generated part is kept when the report is updated.
 
 `audit_tests.py inventory` reads test source and lists duplicate groups and suspicious tests. Its output is a list of things to look at, not a list of things to delete.
 

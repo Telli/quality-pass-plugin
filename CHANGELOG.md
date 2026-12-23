@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `review.py dismiss` and `defer` record the user's decision to leave a finding, with a reason that is kept when the code changes; `reopen` takes it back. `review.py report` renders scope, gates, ranked findings, plan, fixes, and decisions as Markdown, and updates only its own part of an existing report. Findings accept a checked `severity`.
+
 ## 1.2.1 — 2026-12-23
 
 - Saved-progress fixes in `review.py`:

@@ -9,13 +9,14 @@ import os
 from pathlib import Path
 import sys
 
-from common import commit, contained, digest, file_hash, git, source_fingerprint, state_directory, untracked_files, write_json
+from common import commit, contained, digest, file_hash, git, source_fingerprint, state_directory, untracked_files, write_file, write_json
+from report import SEVERITIES, merge, render
 
 STATUSES = {"suspected", "demonstrated", "rejected", "needs-reverification"}
 # Fields that describe a finding without changing what was approved.
-DESCRIPTIVE = {"title", "severity", "locations", "related_files"}
+DESCRIPTIVE = {"title", "severity", "impact", "fix_size", "locations", "related_files"}
 # Fields this tool owns; values supplied in a finding document are ignored.
-MANAGED = {"id", "reviewed_commit", "watched", "watched_clean", "approved", "lapsed_approval", "disposition", "updated_at", "completed_fixes"}
+MANAGED = {"id", "reviewed_commit", "watched", "watched_clean", "approved", "lapsed_approval", "disposition", "updated_at", "completed_fixes", "decisions"}
 LISTED_FILES = 100
 DIMENSIONS = {"slop", "bugs", "security", "performance", "dead-code", "architecture", "tests"}
 
@@ -121,15 +122,19 @@ def unmodified(root, files):
 
 
 def refresh(root, state):
+    """Open findings whose files changed; return the IDs that this call opened."""
+    opened = []
     for id_, finding in state["findings"].items():
         if finding["watched"] != watched(root, finding["watched"]):
-            if finding["verification"]["status"] != "needs-reverification":
+            if finding["verification"]["status"] != "needs-reverification" or finding["disposition"] != "open":
                 finding["verification"]["status"] = "needs-reverification"
                 # The change may be the approved fix itself; complete() can still prove that from Git.
                 finding["lapsed_approval"] = bool(finding["approved"] and finding["disposition"] == "open")
                 finding["approved"] = False
                 finding["disposition"] = "open"
                 event(state, "invalidate", id_, reason="Relevant files changed")
+                opened.append(id_)
+    return opened
 
 
 def record(root, state, data):
@@ -138,6 +143,10 @@ def record(root, state, data):
             raise ValueError(f"Finding requires {field}")
     if data["dimension"] not in DIMENSIONS:
         raise ValueError("Unknown review dimension")
+    if data.get("severity"):
+        data = {**data, "severity": str(data["severity"]).upper()}
+        if data["severity"] not in SEVERITIES:
+            raise ValueError("Unknown severity; choose from " + ", ".join(SEVERITIES))
     verification = data["verification"]
     if not isinstance(verification, dict) or verification.get("status") not in STATUSES:
         raise ValueError("Finding requires a valid verification status")
@@ -160,9 +169,17 @@ def record(root, state, data):
                 previous["approved"] = False
             event(state, "update", id_, fields=sorted(changed))
         return id_
+    disposition = "dismissed" if verification["status"] == "rejected" else "open"
+    # Rewording the evidence does not take back the user's decision; a different status is a different claim.
+    if (previous and previous["disposition"] in {"dismissed", "deferred"} and previous["watched"] == snapshot
+            and previous["verification"]["status"] == verification["status"]):
+        disposition = previous["disposition"]
     finding = {**data, "id": id_, "reviewed_commit": commit(root), "watched": snapshot,
-               "watched_clean": unmodified(root, files), "approved": False, "lapsed_approval": False, "disposition": "dismissed" if verification["status"] == "rejected" else "open",
-               "updated_at": now(), "completed_fixes": previous.get("completed_fixes", []) if previous else []}
+               "watched_clean": unmodified(root, files), "approved": False, "lapsed_approval": False,
+               "disposition": disposition,
+               "updated_at": now(),
+               "completed_fixes": previous.get("completed_fixes", []) if previous else [],
+               "decisions": previous.get("decisions", []) if previous else []}
     state["findings"][id_] = finding
     event(state, "record", id_, verification_status=verification["status"])
     return id_
@@ -178,9 +195,61 @@ def approve(state, ids):
         event(state, "approve", id_)
 
 
+def decide(root, state, args, changed):
+    """Record the user's decision to leave findings unfixed, or to take that decision back."""
+    decision = {"dismiss": "dismissed", "defer": "deferred", "reopen": "reopened"}[args.command]
+    reason = args.reason.strip()
+    if not reason:
+        raise ValueError("A decision requires a reason")
+    ids = list(dict.fromkeys(args.ids))
+    for id_ in ids:
+        finding = state["findings"].get(id_)
+        if not finding:
+            raise ValueError(f"Unknown finding: {id_}")
+        if finding["verification"]["status"] == "rejected":
+            raise ValueError(f"Finding was rejected on verification; record it again with new evidence: {id_}")
+        if finding["disposition"] == "completed":
+            raise ValueError(f"Finding is already completed: {id_}")
+        if decision == "reopened" and finding["disposition"] == "open":
+            raise ValueError(f"Finding is already open: {id_}")
+        if decision != "reopened" and id_ in changed:
+            raise ValueError(f"Files behind this finding changed since it was last shown; run status or report, then confirm the decision: {id_}")
+    for id_ in ids:
+        finding = state["findings"][id_]
+        # The decision applies to the code as it is now; a later change to it opens the finding again.
+        finding.update(disposition="open" if decision == "reopened" else decision, approved=False, lapsed_approval=False,
+                       watched=watched(root, finding["watched"]), updated_at=now())
+        finding.setdefault("decisions", []).append({"decision": decision, "reason": reason, "commit": commit(root), "at": now()})
+        event(state, args.command, id_, reason=reason)
+    return {decision: ids}
+
+
+def saved_gate(root, name):
+    path = root / ".quality-pass" / name
+    if not path.is_file():
+        return None
+    result = json.loads(path.read_text(encoding="utf-8"))
+    return summarize(result) if result.get("gates") else result
+
+
+def report(root, state, output):
+    latest = saved_gate(root, "latest.json")
+    fingerprint = (latest or {}).get("source_fingerprint")
+    generated = render(state, root.name, now()[:10], commit(root), saved_gate(root, "baseline.json"), latest,
+                       fingerprint == source_fingerprint(root) if fingerprint else None)
+    if not output:
+        return generated
+    path = contained(root, output)
+    text = merge(path.read_text(encoding="utf-8") if path.exists() else None, generated)
+    write_file(path, text.encode("utf-8"))
+    return {"report": output, "unrated_findings": sorted(id_ for id_, f in state["findings"].items() if not f.get("severity"))}
+
+
 def summarize(result):
     """Decision-relevant part of a gate result; test identities and failure details stay in the run's results.json."""
     summary = {key: result.get(key) for key in ("commit", "created_at", "configuration_hash", "source_fingerprint", "comparison", "results")}
+    if result.get("source_changed_during_run"):
+        summary["source_changed_during_run"] = True
     if not summary["results"] and summary["created_at"]:
         summary["results"] = f".quality-pass/logs/{summary['created_at']}/results.json"
     summary["gates"] = [{"id": g["id"], "status": g["status"], "exit_code": g.get("exit_code"),
@@ -269,6 +338,13 @@ def main(argv=None):
     entry.add_argument("--input", required=True)
     approval = commands.add_parser("approve", help="record approval already given by the user")
     approval.add_argument("ids", nargs="+")
+    for name, text in (("dismiss", "record the user's decision not to fix findings"), ("defer", "record the user's decision to fix findings later"),
+                       ("reopen", "take back a dismissal or deferral")):
+        decision = commands.add_parser(name, help=text)
+        decision.add_argument("ids", nargs="+")
+        decision.add_argument("--reason", required=True)
+    reporting = commands.add_parser("report", help="write saved findings and decisions as Markdown")
+    reporting.add_argument("--output", help="repository path to create, or whose generated part to update (default: print)")
     completion = commands.add_parser("complete")
     completion.add_argument("ids", nargs="+", help="every finding fixed by the commit")
     completion.add_argument("--fix-commit", required=True)
@@ -279,8 +355,7 @@ def main(argv=None):
     try:
         with state_lock(root):
             state = load_state(root)
-            if args.command != "complete":
-                refresh(root, state)
+            changed = refresh(root, state) if args.command != "complete" else []
             if args.command == "scope":
                 state["scope"] = scope(root, args)
                 state["reviewed_commit"] = state["scope"]["reviewed_commit"]
@@ -295,6 +370,10 @@ def main(argv=None):
             elif args.command == "approve":
                 approve(state, args.ids)
                 output = {"approved_findings": args.ids}
+            elif args.command in {"dismiss", "defer", "reopen"}:
+                output = decide(root, state, args, changed)
+            elif args.command == "report":
+                output = report(root, state, args.output)
             elif args.command == "complete":
                 # Resolve relative result paths against the selected repository.
                 args.gate_result = str(contained(root, args.gate_result))
@@ -303,7 +382,10 @@ def main(argv=None):
                 output = {**state, "scope": brief_scope(state["scope"]),
                           "gate_results": [{**entry, "result": summarize(entry["result"])} for entry in state["gate_results"]]}
             write_json(root / ".quality-pass/state.json", state)
-            print(json.dumps(output, indent=2, sort_keys=True))
+            if isinstance(output, str):
+                sys.stdout.buffer.write(output.encode("utf-8"))  # Markdown, independent of the console's encoding
+            else:
+                print(json.dumps(output, indent=2, sort_keys=True))
         return 0
     except (ValueError, OSError, KeyError, TypeError) as error:
         print(f"review: {error}", file=sys.stderr)
