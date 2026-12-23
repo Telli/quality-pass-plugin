@@ -3,8 +3,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
+import uuid
 
 
 def digest(value):
@@ -60,6 +62,21 @@ def state_directory(root):
     if not ignore.exists():
         ignore.write_bytes(b"*\n!gates\n!gates.json\n")
     return directory
+
+
+def write_file(path, data):
+    """Replace a user's file in one step, so that a failed write leaves it as it was."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temp.write_bytes(data)
+        if path.exists():
+            shutil.copymode(path, temp)
+        os.replace(temp, path)
+    finally:
+        if temp.exists():
+            temp.unlink()
 
 
 def write_json(path, value):

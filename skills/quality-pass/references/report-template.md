@@ -1,6 +1,6 @@
 # Quality pass — <repo> — <YYYY-MM-DD>
 
-Generate the scope, gates, findings, plan, fixes, and decisions with `scripts/review.py report --output <file>`, then add the remaining sections of this template by hand outside its markers: what was not scanned, performance facts, dead-code candidates, test suite, architecture, and policy.
+Generate the scope, gates, findings, plan, fixes, and decisions with `scripts/review.py report --output <file>`, then add the remaining sections of this template by hand outside its markers: paths actually read and boundaries expanded beyond the selected files, what was not scanned, performance facts, dead-code candidates, test suite, architecture, and policy.
 
 Branch: `quality-pass-YYYY-MM` off `<default>@<sha>`
 Reviewed commit: `<full SHA>`; base/merge-base: `<branch / SHA or none>`

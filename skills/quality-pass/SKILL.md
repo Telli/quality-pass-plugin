@@ -56,7 +56,7 @@ After each fix commit, rerun gates against that commit and save all finding IDs 
 
 ## Phase 3 — Hand-off
 
-Write the final report (rerun `scripts/review.py report` on the same file; same template, with what shipped, what was rejected, what was deliberately deferred and why) to the repo's docs or the runtime's memory, so the next session continues the policy: new code follows the new structure, old code migrates when touched. Then run `scripts/gate.sh` one last time and paste it.
+Write the final report (rerun `scripts/review.py report --output <file>` on the same file; same template, with what shipped, what was rejected, what was deliberately deferred and why) to the repo's docs or the runtime's memory, so the next session continues the policy: new code follows the new structure, old code migrates when touched. Then run `scripts/gate.sh` one last time and paste it.
 
 ## Style rules for fixes
 

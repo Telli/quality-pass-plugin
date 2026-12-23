@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / "skills/quality-pass/scripts/review.py"
@@ -354,7 +355,11 @@ class ReviewTests(unittest.TestCase):
     def test_code_change_reopens_a_decision_and_keeps_its_reason(self):
         id_ = self.write_record()["id"]
         (self.root / "auth.py").write_text("first change\n")
-        self.run_review("dismiss", id_, "--reason", "Accepted risk")  # dismissed while already stale
+        # The user decided on the code as last shown, so an unseen change is shown before the decision counts.
+        for command in ("dismiss", "defer"):
+            self.assertIn("changed since", self.run_review(command, id_, "--reason", "Accepted risk", expected=2))
+        self.run_review("status")
+        self.run_review("dismiss", id_, "--reason", "Accepted risk")
         self.assertEqual(self.run_review("status")["findings"][id_]["disposition"], "dismissed")
         (self.root / "auth.py").write_text("second change\n")
         finding = self.run_review("status")["findings"][id_]
@@ -441,10 +446,90 @@ class ReviewTests(unittest.TestCase):
         path = self.root / "r.md"
         text = path.read_text(encoding="utf-8")
         self.assertIn("| `List<T>` \\| &lt;script> split |", text)
-        self.assertIn("````text\n" + evidence + "\n````", text)
+        self.assertIn("````text\n" + evidence.replace("<!--", " <!--") + "\n````", text)
         path.write_text(text + "By hand\n", encoding="utf-8")
         self.run_review("report", "--output", "r.md")
         self.assertEqual(path.read_text(encoding="utf-8"), text + "By hand\n")
+
+    def test_report_update_is_limited_to_its_own_region(self):
+        self.write_record()
+        self.run_review("report", "--output", "r.md")
+        path = self.root / "r.md"
+        begin, *_, end = path.read_text(encoding="utf-8").strip().split("\n")
+        tail = f"## Policy\nKeep this.\nThe region ends at `{end}`.\nKeep this too.\n"
+        path.write_text(path.read_text(encoding="utf-8") + tail, encoding="utf-8")
+        self.run_review("report", "--output", "r.md")
+        self.assertTrue(path.read_text(encoding="utf-8").endswith(tail))
+        for example in (end, begin):  # a second delimiter line leaves the region ambiguous
+            ambiguous = path.read_text(encoding="utf-8") + f"```\n{example}\n```\n"
+            (self.root / "two.md").write_text(ambiguous, encoding="utf-8")
+            self.assertIn("more than one", self.run_review("report", "--output", "two.md", expected=2))
+            self.assertEqual((self.root / "two.md").read_text(encoding="utf-8"), ambiguous)
+
+    def test_failed_report_write_leaves_the_existing_file(self):
+        sys.path.insert(0, str(REVIEW.parent))
+        import common
+        path = self.root / "r.md"
+        path.write_text("By hand")
+        with unittest.mock.patch("common.os.replace", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                common.write_file(path, b"new")
+        self.assertEqual(path.read_text(), "By hand")
+        self.assertEqual([p.name for p in self.root.glob("*r.md*")], ["r.md"])
+        if sys.platform != "win32":
+            path.chmod(0o644)
+            common.write_file(path, b"new")
+            self.assertEqual((path.read_bytes(), path.stat().st_mode & 0o777), (b"new", 0o644))
+
+    def test_report_counts_a_reopened_fix_as_open(self):
+        id_ = self.approved(related_files=[])
+        self.commit_fix("auth.py")
+        self.gate()
+        self.complete(id_)
+        self.assertIn(id_, self.section(self.report(), "Fixed"))
+        (self.root / "auth.py").write_text("changed again\n")
+        text = self.report()
+        self.assertIn("1 unproven or stale · 0 fixed", text)
+        self.assertNotIn(id_, self.section(text, "Fixed"))
+        self.assertIn("previously fixed in", self.section(text, "Suspected or needs re-verification"))
+
+    def test_report_ranks_severities_saved_by_earlier_versions(self):
+        low = self.write_record(anchor="low", severity="LOW")["id"]
+        high = self.write_record(anchor="high", severity="HIGH")["id"]
+        path = self.root / ".quality-pass/state.json"
+        state = json.loads(path.read_text())
+        state["findings"][high]["severity"] = "high"
+        path.write_text(json.dumps(state))
+        verified = self.section(self.report(), "Verified findings")
+        self.assertLess(verified.index(high), verified.index(low))
+
+    def test_report_names_the_selected_files(self):
+        self.run_review("scope", "--files", "auth.py")
+        self.assertIn("Selected files: `auth.py`", self.report())
+        self.run_review("scope")
+        self.assertNotIn("Selected files", self.report())
+
+    def test_report_keeps_the_source_change_warning_after_the_source_is_restored(self):
+        code = "import pathlib;pathlib.Path('auth.py').write_text('changed by the gate')"
+        (self.root / ".quality-pass").mkdir()
+        (self.root / ".quality-pass/gates.json").write_text(json.dumps({"gates": [{"id": "check", "command": [sys.executable, "-c", code]}]}))
+        self.gate(expected=1)
+        self.git("checkout", "auth.py")
+        text = self.report()
+        self.assertIn("**invalid: files changed during this run**", text)
+
+    def test_revised_evidence_keeps_a_decision_but_a_stronger_claim_reopens_it(self):
+        proof = self.finding()["verification"]
+        id_ = self.write_record(verification={**proof, "status": "suspected"})["id"]
+        self.run_review("defer", id_, "--reason", "Next quarter")
+        self.write_record(verification={**proof, "status": "suspected", "evidence": "Clearer wording"})
+        finding = self.run_review("status")["findings"][id_]
+        self.assertEqual((finding["disposition"], finding["verification"]["evidence"]), ("deferred", "Clearer wording"))
+        self.write_record(verification=proof)
+        self.assertEqual(self.run_review("status")["findings"][id_]["disposition"], "open")
+        self.write_record(verification={**proof, "status": "rejected"})
+        self.write_record(verification=proof)  # a rejected claim is not a user decision
+        self.assertEqual(self.run_review("status")["findings"][id_]["disposition"], "open")
 
     def test_report_of_an_empty_review(self):
         text = self.report()
