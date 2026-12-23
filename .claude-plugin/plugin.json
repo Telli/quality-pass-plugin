@@ -1,6 +1,6 @@
 {
   "name": "quality-pass",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Evidence-first quality pass for existing codebases: parallel read-only reviews (slop, bugs, security, perf, dead code, architecture, tests), self-verified findings, then gated fixes in return-on-effort order. Includes a test-suite audit that prunes redundant and over-engineered tests with proof.",
   "author": { "name": "telli" },
   "homepage": "https://github.com/telli/quality-pass-plugin",

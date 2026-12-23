@@ -3,7 +3,7 @@ name: quality-pass-review
 description: Use when asked to review, audit, or assess an existing codebase for problems without changing it yet — "what's wrong with this repo", "review before we refactor", "give me a prioritized list", or when a quality pass needs approval before any fixes.
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   part-of: quality-pass
 ---
 

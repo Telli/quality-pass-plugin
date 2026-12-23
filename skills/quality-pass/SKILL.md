@@ -3,7 +3,7 @@ name: quality-pass
 description: Use when asked to review and improve an existing application end-to-end — "clean this up", "remove AI slop", "review for improvements", "is the architecture right", pre-launch hardening, or an inherited/AI-generated codebase that needs a bug hunt, security check, performance pass, dead-code removal, test-suite audit, or structural refactoring. Also use when a partial pass (review only, dead-code only) needs the full method as background.
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   runtimes: "claude-code, codex, gemini-cli, antigravity-cli, any agent-skills host"
 ---
 

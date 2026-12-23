@@ -3,7 +3,7 @@ name: quality-pass-tests
 description: Use when asked to audit, clean up, or redesign a test suite — "review our tests", "too many tests", "remove redundant or duplicate tests", "tests are over-engineered", "tests break on every refactor", "too many mocks", "slow or flaky tests", "are these tests any good" — especially for ASP.NET Core / C# (xUnit, NUnit, MSTest), and also JavaScript/TypeScript, Python, Go, Java, and Kotlin suites.
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
   part-of: quality-pass
 ---
 

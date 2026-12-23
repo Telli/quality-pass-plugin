@@ -1,8 +1,11 @@
 # Changelog
 
-## 1.2.0 — Unreleased
+## Unreleased
 
 - `review.py dismiss` and `defer` record the user's decision to leave a finding, with a reason that is kept when the code changes; `reopen` takes it back. `review.py report` renders scope, gates, ranked findings, plan, fixes, and decisions as Markdown, and updates only its own part of an existing report. Findings accept a checked `severity`.
+
+## 1.2.1 — 2026-12-23
+
 - Saved-progress fixes in `review.py`:
   - `complete` accepts several finding IDs, and completing one finding no longer blocks others fixed by the same commit.
   - Running `status` between a fix and `complete` no longer blocks completion. The lapsed approval is honored only when Git shows that the watched files changed in the fix commit alone.
@@ -12,6 +15,9 @@
   - `scope` includes new files not yet added to Git.
 - Gate reports with repeated test names no longer turn a passing gate into `ERROR`. Tests of multi-targeted .NET projects are named by framework; other repeats are told apart by assembly or method, then numbered. When only some tests sharing a name fail, the comparison stays unknown instead of guessing.
 - `.quality-pass/` gets its own `.gitignore` that exposes only gate definitions, and committed copies of its files no longer make every gate result stale.
+
+## 1.2.0 — Unreleased
+
 - Reviewer agents pin model tiers: Claude `opus`/`sonnet` with explicit effort; mapped to `gpt-6.2-astra`/`gpt-6.2-sol` for Codex and `gemini-3.1-pro-preview`/`gemini-3.5-flash` for Gemini CLI via `hosts/models.json`.
 - Native Codex custom agents (`~/.codex/agents/qp_*.toml`) and Gemini CLI subagents (`~/.gemini/agents/qp-*.md`) plus `/quality-pass:*` Gemini commands, generated from `agents/` by `scripts/build-host-agents.py` and checked in CI.
 - `scripts/install.py` (with `install.sh`/`install.ps1`) installs user-wide for Claude Code, Codex, Gemini CLI, and Antigravity CLI; skills go to the shared `~/.agents/skills`. Re-runs refresh only unmodified files it installed.
