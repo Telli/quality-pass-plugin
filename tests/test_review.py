@@ -461,10 +461,34 @@ class ReviewTests(unittest.TestCase):
         self.run_review("report", "--output", "r.md")
         self.assertTrue(path.read_text(encoding="utf-8").endswith(tail))
         for example in (end, begin):  # a second delimiter line leaves the region ambiguous
-            ambiguous = path.read_text(encoding="utf-8") + f"```\n{example}\n```\n"
+            ambiguous = path.read_text(encoding="utf-8") + f"{example}\n"
             (self.root / "two.md").write_text(ambiguous, encoding="utf-8")
             self.assertIn("more than one", self.run_review("report", "--output", "two.md", expected=2))
             self.assertEqual((self.root / "two.md").read_text(encoding="utf-8"), ambiguous)
+
+    def test_markers_in_code_examples_are_not_the_generated_part(self):
+        self.write_record(verification={**self.finding()["verification"], "evidence": "```\nopen fence in the evidence"})
+        self.run_review("report", "--output", "r.md")
+        generated = (self.root / "r.md").read_text(encoding="utf-8")
+        begin, *_, end = generated.strip().split("\n")
+        for opening, closing in (("```", "```"), ("````md", "````"), ("~~~", "~~~~"), ("````\n```", "````")):
+            with self.subTest(opening=opening):
+                example = f"By hand\n{opening}\n{begin}\nexample\n{end}\n{closing}\n"
+                path = self.root / "example.md"
+                path.write_text(example, encoding="utf-8")
+                self.assertIn("not written by this command", self.run_review("report", "--output", "example.md", expected=2))
+                self.assertEqual(path.read_text(encoding="utf-8"), example)
+                path.write_text(example + generated + example, encoding="utf-8")
+                self.run_review("report", "--output", "example.md")
+                self.assertEqual(path.read_text(encoding="utf-8"), example + generated + example)
+
+    def test_report_update_accepts_windows_line_endings(self):
+        self.write_record()
+        self.run_review("report", "--output", "r.md")
+        path = self.root / "r.md"
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n") + b"By hand\r\n")
+        self.run_review("report", "--output", "r.md")
+        self.assertIn("By hand", path.read_text(encoding="utf-8"))
 
     def test_failed_report_write_leaves_the_existing_file(self):
         sys.path.insert(0, str(REVIEW.parent))

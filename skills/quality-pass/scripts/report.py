@@ -156,12 +156,26 @@ def earlier(finding):
     return notes
 
 
+def marker_lines(text):
+    """Line numbers of the markers, leaving out those shown inside fenced code."""
+    found, fence = {BEGIN: [], END: []}, None
+    for index, line in enumerate(text):
+        run = re.match(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)", line)
+        if fence is None and run:
+            fence = run[1]
+        elif fence is None and line in found:
+            found[line].append(index)
+        elif run and run[1].startswith(fence) and not run[2].strip():
+            fence = None
+    return found[BEGIN], found[END]
+
+
 def merge(existing, generated):
     """Replace only the generated part of an existing report."""
     if existing is None:
         return generated
     text = existing.split("\n")
-    starts, ends = ([index for index, line in enumerate(text) if line == marker] for marker in (BEGIN, END))
+    starts, ends = marker_lines(text)
     if not starts or not ends or ends[-1] < starts[0]:
         raise ValueError("Output file exists and was not written by this command; choose another path")
     if len(starts) > 1 or len(ends) > 1:
