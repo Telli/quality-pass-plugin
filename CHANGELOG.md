@@ -2,6 +2,7 @@
 
 ## 1.2.0 — Unreleased
 
+- `review.py dismiss` and `defer` record the user's decision to leave a finding, with a reason that is kept when the code changes; `reopen` takes it back. `review.py report` renders scope, gates, ranked findings, plan, fixes, and decisions as Markdown, and updates only its own part of an existing report. Findings accept a checked `severity`.
 - Saved-progress fixes in `review.py`:
   - `complete` accepts several finding IDs, and completing one finding no longer blocks others fixed by the same commit.
   - Running `status` between a fix and `complete` no longer blocks completion. The lapsed approval is honored only when Git shows that the watched files changed in the fix commit alone.

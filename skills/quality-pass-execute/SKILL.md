@@ -15,7 +15,7 @@ Apply an already-approved plan. If there is no report with verified findings, st
 
 ## Steps
 
-1. **Confirm saved scope, approval, branch, and baseline.** Run `../quality-pass/scripts/review.py status`, inspect the diff, and re-verify stale records before reusing approval. Use the existing task checkout; create no worktree unless requested. `.quality-pass/baseline.json` records the original commit/configuration and identified failures. Record approval already granted with `review.py approve`; suspected findings cannot be approved.
+1. **Confirm saved scope, approval, branch, and baseline.** Run `../quality-pass/scripts/review.py status`, inspect the diff, and re-verify stale records before reusing approval. Use the existing task checkout; create no worktree unless requested. `.quality-pass/baseline.json` records the original commit/configuration and identified failures. Record approval already granted with `review.py approve`, and findings the user struck from the plan with `dismiss` or `defer --reason`; suspected findings cannot be approved.
 2. **Work the phases in order**, one commit each, gate green (or no worse than the named baseline red) before each commit:
    1. Security + bug fixes with regression tests in the same commit; demonstrate each test failing with the original bug and passing with the fix
    2. Bundle/render wins (re-measure the built output after; put before/after numbers in the commit message)
@@ -23,7 +23,7 @@ Apply an already-approved plan. If there is no report with verified findings, st
    4. Test-suite repair in the test-audit order: additional invariant coverage (mutation-check each: break the code, watch the test fail, restore), determinism fixes, then approved deletions, merges, and rewrites with survivor proof per deletion, then support-code simplification. After a commit that removes tests, `../quality-pass/scripts/audit_tests.py removed --approved <list>` must report `MATCH` before `gate.sh --baseline --replace-baseline`
    5. Structural refactors by recipe only
 3. **Per commit**: run `../quality-pass/scripts/gate.sh`, report status/comparison verbatim, then commit. New or unidentified failures, missing tools, timeouts, and coverage reductions block a no-regression claim. After committing, rerun gates and persist the fix SHA, finding IDs, and gate run with `../quality-pass/scripts/review.py complete`. Name every finding the commit fixes in that one command. Identified baseline failures may remain and are recorded with the fix; never complete a finding whose own validation still fails.
-4. **Hand-off**: append "Shipped", "Deliberately not done", and "Policy going forward" to the report; save a pointer in the runtime's memory/notes if it has one; run the gate one last time and paste it.
+4. **Hand-off**: rerun `../quality-pass/scripts/review.py report --output <file>` to add fixes and decisions, then write "Deliberately not done" and "Policy going forward" outside its markers; save a pointer in the runtime's memory/notes if it has one; run the gate one last time and paste it.
 
 ## Commit message shape
 

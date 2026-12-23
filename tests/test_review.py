@@ -317,6 +317,140 @@ class ReviewTests(unittest.TestCase):
         self.gate()
         self.assertEqual(ignore.read_text(), "custom\n")
 
+    def test_dismissed_and_deferred_findings_keep_the_decision_and_cannot_be_approved(self):
+        for command, disposition in (("dismiss", "dismissed"), ("defer", "deferred")):
+            id_ = self.approved(anchor=command)
+            self.assertEqual(self.run_review(command, id_, "--reason", "Costs more than it saves"), {disposition: [id_]})
+            self.assertEqual(self.write_record(anchor=command)["id"], id_)  # the same claim does not come back as new
+            finding = self.run_review("status")["findings"][id_]
+            self.assertEqual((finding["disposition"], finding["approved"]), (disposition, False))
+            self.assertEqual(finding["decisions"][0]["reason"], "Costs more than it saves")
+            self.run_review("approve", id_, expected=2)
+
+    def test_reopen_takes_a_decision_back_but_approval_is_asked_again(self):
+        id_ = self.approved()
+        self.assertIn("already open", self.run_review("reopen", id_, "--reason", "x", expected=2))
+        self.run_review("dismiss", id_, "--reason", "Not worth it")
+        self.run_review("reopen", id_, "--reason", "Customer reported it")
+        finding = self.run_review("status")["findings"][id_]
+        self.assertEqual((finding["disposition"], finding["approved"]), ("open", False))
+        self.assertEqual([d["decision"] for d in finding["decisions"]], ["dismissed", "reopened"])
+        self.run_review("approve", id_)
+
+    def test_decisions_need_a_reason_and_an_undecided_known_finding(self):
+        good = self.write_record()["id"]
+        self.assertIn("reason", self.run_review("dismiss", good, "--reason", "  ", expected=2))
+        self.assertIn("Unknown finding", self.run_review("dismiss", good, "QP-missing", "--reason", "x", expected=2))
+        self.assertEqual(self.run_review("status")["findings"][good]["disposition"], "open")  # all or nothing
+        rejected = {**self.finding()["verification"], "status": "rejected"}
+        claim = self.write_record(anchor="claim", verification=rejected)["id"]
+        self.assertIn("rejected on verification", self.run_review("reopen", claim, "--reason", "x", expected=2))
+        self.run_review("approve", good)
+        self.commit_fix("auth.py")
+        self.gate()
+        self.complete(good)
+        self.assertIn("already completed", self.run_review("defer", good, "--reason", "x", expected=2))
+
+    def test_code_change_reopens_a_decision_and_keeps_its_reason(self):
+        id_ = self.write_record()["id"]
+        (self.root / "auth.py").write_text("first change\n")
+        self.run_review("dismiss", id_, "--reason", "Accepted risk")  # dismissed while already stale
+        self.assertEqual(self.run_review("status")["findings"][id_]["disposition"], "dismissed")
+        (self.root / "auth.py").write_text("second change\n")
+        finding = self.run_review("status")["findings"][id_]
+        self.assertEqual((finding["disposition"], finding["verification"]["status"]), ("open", "needs-reverification"))
+        self.write_record()
+        self.assertEqual(self.run_review("status")["findings"][id_]["decisions"][0]["reason"], "Accepted risk")
+        self.assertIn("previously dismissed: Accepted risk", self.report())
+
+    def test_supplied_decisions_are_ignored_and_severity_is_checked(self):
+        id_ = self.write_record(decisions=[{"decision": "dismissed"}], disposition="dismissed", severity="high")["id"]
+        finding = self.run_review("status")["findings"][id_]
+        self.assertEqual((finding["decisions"], finding["disposition"], finding["severity"]), ([], "open", "HIGH"))
+        self.assertIn("Unknown severity", self.write_record(expected=2, severity="urgent"))
+
+    def report(self, *args):
+        result = subprocess.run([sys.executable, str(REVIEW), "--dir", str(self.root), "report", *args], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.decode("utf-8")
+
+    def section(self, text, title):
+        return text.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+
+    def test_report_places_every_finding_and_ranks_by_severity(self):
+        self.run_review("scope")
+        low = self.approved(anchor="low", title="Low one", severity="LOW", related_files=[], file="caller.py")
+        unrated = self.write_record(anchor="unrated", title="Unrated", related_files=[], file="caller.py")["id"]
+        critical = self.write_record(anchor="crit", dimension="tests", title="Critical one", severity="CRITICAL", fix_size="S",
+                                     related_files=[], file="caller.py", locations=["caller.py:1"])["id"]
+        later = self.write_record(anchor="later", related_files=[], file="caller.py")["id"]
+        never = self.write_record(anchor="never", related_files=[], file="caller.py")["id"]
+        self.run_review("defer", later, "--reason", "After the migration")
+        self.run_review("dismiss", never, "--reason", "Accepted risk")
+        base = self.finding()["verification"]
+        suspected = self.write_record(anchor="maybe", related_files=[], file="caller.py", verification={**base, "status": "suspected"})["id"]
+        wrong = self.write_record(anchor="wrong", related_files=[], file="caller.py", verification={**base, "status": "rejected", "observed_result": "Guarded upstream"})["id"]
+        fixed = self.approved(anchor="fixed", related_files=[])
+        self.commit_fix("auth.py")
+        self.gate()
+        self.complete(fixed)
+        text = self.report()
+        verified = self.section(text, "Verified findings")
+        self.assertLess(verified.index(critical), verified.index(low))
+        self.assertLess(verified.index(low), verified.index(unrated))
+        self.assertIn(f"| {critical} | CRITICAL | tests | Critical one | caller.py:1 | S | needs approval |", verified)
+        self.assertIn("Call allowed with tenant B", verified)
+        plan = self.section(text, "Execution plan")
+        self.assertIn(f"1. Security and bugs, each with its regression test: {low}, {unrated} (needs approval)", plan)
+        self.assertIn(f"2. Test suite: {critical} (needs approval)", plan)
+        for title, id_, detail in (("Suspected or needs re-verification", suspected, "suspected"), ("Fixed", fixed, self.git("rev-parse", "HEAD")[:12]),
+                                   ("Deferred", later, "After the migration"), ("Won't fix", never, "Accepted risk"),
+                                   ("Rejected on verification", wrong, "Guarded upstream")):
+            self.assertIn(id_, self.section(text, title))
+            self.assertIn(detail, self.section(text, title))
+        self.assertIn("3 verified and open (1 approved) · 1 unproven or stale · 1 fixed · 1 deferred · 1 won't fix · 1 rejected", text)
+        self.assertIn("Latest gate at", text)
+        self.assertNotIn("stale:", text)
+        self.assertIn("Baseline gate: not recorded", text)
+        (self.root / "new.py").write_text("changed after the gate")
+        self.assertIn("**stale: files changed after this run**", self.report())
+
+    def test_report_update_keeps_hand_written_text_and_never_replaces_other_files(self):
+        self.write_record(title="First title")
+        written = self.run_review("report", "--output", "docs/quality-pass/today.md")
+        self.assertEqual(len(written["unrated_findings"]), 1)
+        path = self.root / "docs/quality-pass/today.md"
+        path.write_text("Intro by hand\n" + path.read_text(encoding="utf-8") + "## Policy\nBy hand\n", encoding="utf-8")
+        self.write_record(title="Second title")
+        self.run_review("report", "--output", "docs/quality-pass/today.md")
+        text = path.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("Intro by hand\n") and text.endswith("## Policy\nBy hand\n"))
+        self.assertIn("Second title", text)
+        self.assertNotIn("First title", text)
+        self.run_review("report", "--output", "docs/quality-pass/today.md")
+        self.assertEqual(path.read_text(encoding="utf-8"), text)
+        self.assertIn("not written by this command", self.run_review("report", "--output", "auth.py", expected=2))
+        self.assertIn("return True", (self.root / "auth.py").read_text())
+        self.run_review("report", "--output", "../outside.md", expected=2)
+
+    def test_report_survives_markdown_and_markers_inside_findings(self):
+        evidence = "```js\nquery(a | b)\n```\n<!-- quality-pass:end -->"
+        proof = {**self.finding()["verification"], "evidence": evidence}
+        self.write_record(title="`List<T>` | <script>\nsplit", verification=proof)
+        self.run_review("report", "--output", "r.md")
+        path = self.root / "r.md"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("| `List<T>` \\| &lt;script> split |", text)
+        self.assertIn("````text\n" + evidence + "\n````", text)
+        path.write_text(text + "By hand\n", encoding="utf-8")
+        self.run_review("report", "--output", "r.md")
+        self.assertEqual(path.read_text(encoding="utf-8"), text + "By hand\n")
+
+    def test_report_of_an_empty_review(self):
+        text = self.report()
+        self.assertIn("Scope: not recorded", text)
+        self.assertIn("Nothing verified is open.", text)
+
     def test_existing_lock_and_escape_are_rejected(self):
         (self.root / ".quality-pass").mkdir()
         (self.root / ".quality-pass/state.lock").write_text("owned by another process")
