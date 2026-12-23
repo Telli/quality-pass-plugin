@@ -33,17 +33,33 @@ def file_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def untracked_files(root):
+    """Unignored files Git does not track yet, without tool caches and this tool's own state."""
+    paths = git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")
+    caches = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+    return [p for p in paths if p and p.split("/")[0] not in {".quality-pass", ".agents"} and not caches.intersection(Path(p).parts)]
+
+
 def source_fingerprint(root):
     try:
-        change = hashlib.sha256(git(root, "diff", "--binary", "HEAD")).hexdigest()
-        paths = git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")
-        caches = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
-        untracked = {p: file_hash(root / p) for p in paths if p and p.split("/")[0] not in {".quality-pass", ".agents"}
-                     and not caches.intersection(Path(p).parts)}
+        # Gate runs rewrite .quality-pass, so committed copies of its files must not make every result stale.
+        # Gate definitions in it are hashed separately below.
+        change = hashlib.sha256(git(root, "diff", "--binary", "HEAD", "--", ":(top)", ":(exclude).quality-pass")).hexdigest()
+        untracked = {p: file_hash(root / p) for p in untracked_files(root)}
         configuration = {name: file_hash(root / ".quality-pass" / name) for name in ("gates", "gates.json")}
         return digest({"commit": commit(root), "changes": change, "untracked": untracked, "gate_configuration": configuration})
     except (ValueError, FileNotFoundError):
         return None
+
+
+def state_directory(root):
+    """Create .quality-pass so that only gate definitions are visible to Git; an existing .gitignore is kept."""
+    directory = Path(root) / ".quality-pass"
+    directory.mkdir(exist_ok=True)
+    ignore = directory / ".gitignore"
+    if not ignore.exists():
+        ignore.write_bytes(b"*\n!gates\n!gates.json\n")
+    return directory
 
 
 def write_json(path, value):

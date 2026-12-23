@@ -12,7 +12,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-from common import commit, contained, git, write_json
+from common import commit, contained, git, state_directory, write_json
 
 NOTICE = "Mechanical leads for a reviewer to open and verify. A signal is never a finding or a deletion approval by itself."
 VENDORED = {".git", "node_modules", "vendor", "third_party", ".quality-pass"}
@@ -661,6 +661,8 @@ def main(argv=None):
             if args.min_body < 1:
                 raise ValueError("--min-body must be positive")
             found = inventory(root, args.files, args.min_body)
+            if args.output.startswith(".quality-pass/"):
+                state_directory(root)
             write_json(contained(root, args.output), found)
             output, code = {"inventory": args.output, "notice": NOTICE, "summary": found["summary"], "duplicates": found["duplicates"][:20],
                             "fixture_chains": found["fixture_chains"][:20], "largest_support_files": found["support_files"][:10]}, 0

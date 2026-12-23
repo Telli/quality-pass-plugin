@@ -52,7 +52,7 @@ Then **you** verify every claim (rule 2), save its record with `scripts/review.p
 4. **Test-suite repair** — in the order of `references/test-audit.md`: add invariant coverage not already included with fixes (real modules, not copies; rule 6), remove nondeterminism, delete tests that cannot fail, merge or delete redundant tests, rewrite over-specified and wrong-level tests, then simplify test support code. One commit per kind; rule 7 before every deletion; reconcile removed identities with `scripts/audit_tests.py removed` before replacing the baseline.
 5. **Structural refactors** — only the recipes in `references/refactor-recipes.md`, rule 5 applies. They come after test repair because they depend on tests that survive refactoring. Default posture for big migrations: slice-first for new code, strangler for hot spots, never big-bang.
 
-After each fix commit, rerun gates against that commit and save completed finding IDs, commit, and full gate results with `scripts/review.py complete`. See [resume rules](references/finding-records.md); unresolved baseline failures stay recorded and do not become completed fixes.
+After each fix commit, rerun gates against that commit and save all finding IDs the commit fixed, the commit, and the gate run with one `scripts/review.py complete`. See [resume rules](references/finding-records.md); identified baseline failures may remain and are recorded with the fix, but a finding whose own validation still fails is not completed.
 
 ## Phase 3 — Hand-off
 

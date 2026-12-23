@@ -245,7 +245,7 @@ You can stop a pass at any point. Progress is saved in `.quality-pass/state.json
 
 > Continue the quality pass.
 
-On resume, the assistant checks what changed since it stopped. If a file behind a finding was edited, that finding is marked for re-verification and its approval is withdrawn, so you are asked again before it is acted on. Unchanged decisions are kept.
+On resume, the assistant checks what changed since it stopped. If a file behind a finding was edited, that finding is marked for re-verification and its approval is withdrawn, so you are asked again before it is acted on. The approved fix itself does not count as such a change. Unchanged decisions are kept.
 
 ## Files it creates in your repository
 
@@ -260,7 +260,7 @@ Everything lives under `.quality-pass/`.
 | `test-inventory.json` | Test listing used by the test audit | No |
 | `approved-removals.txt` | Tests approved for removal | No |
 
-Add this to your `.gitignore`:
+The scripts write a `.quality-pass/.gitignore` that hides everything except your gate definition, so there is nothing to set up. An existing one is left alone. If you prefer the rule in your own `.gitignore`, use:
 
 ```gitignore
 .quality-pass/*

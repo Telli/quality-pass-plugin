@@ -16,7 +16,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 
-from common import commit, contained, digest, source_fingerprint, write_json
+from common import commit, contained, digest, source_fingerprint, state_directory, write_json
 
 IGNORED = {".git", ".agents", ".quality-pass", "node_modules", "vendor", ".venv", "venv", "dist", "build", "bin", "obj", "target", "__pycache__"}
 
@@ -485,7 +485,7 @@ def main(argv=None):
         if args.print_only:
             return 0
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8]
-        directory = root / ".quality-pass/logs" / stamp
+        directory = state_directory(root) / "logs" / stamp
         directory.mkdir(parents=True)
         result = {"schema_version": 1, "root": str(root), "commit": commit(root), "source_fingerprint": source_fingerprint(root),
                   "configuration": gates, "configuration_hash": digest(gates), "created_at": stamp, "gates": []}
@@ -529,13 +529,13 @@ def main(argv=None):
         if not args.print_only:
             # A failed invocation must not leave an old green result at latest.json.
             try:
-                write_json(root / ".quality-pass/latest.json", {"schema_version": 1, "root": str(root), "commit": commit(root), "gates": [], "error": str(error)})
+                write_json(state_directory(root) / "latest.json", {"schema_version": 1, "root": str(root), "commit": commit(root), "gates": [], "error": str(error)})
             except OSError:
                 pass
         return 2
     except KeyboardInterrupt:
         print("gate: interrupted; rerun before accepting results", file=sys.stderr)
-        write_json(root / ".quality-pass/latest.json", {"schema_version": 1, "root": str(root), "gates": [], "error": "Interrupted"})
+        write_json(state_directory(root) / "latest.json", {"schema_version": 1, "root": str(root), "gates": [], "error": "Interrupted"})
         return 130
 
 
