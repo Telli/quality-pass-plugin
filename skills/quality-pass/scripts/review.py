@@ -9,9 +9,14 @@ import os
 from pathlib import Path
 import sys
 
-from common import commit, contained, digest, file_hash, git, source_fingerprint, write_json
+from common import commit, contained, digest, file_hash, git, source_fingerprint, state_directory, untracked_files, write_json
 
 STATUSES = {"suspected", "demonstrated", "rejected", "needs-reverification"}
+# Fields that describe a finding without changing what was approved.
+DESCRIPTIVE = {"title", "severity", "locations", "related_files"}
+# Fields this tool owns; values supplied in a finding document are ignored.
+MANAGED = {"id", "reviewed_commit", "watched", "watched_clean", "approved", "lapsed_approval", "disposition", "updated_at", "completed_fixes"}
+LISTED_FILES = 100
 DIMENSIONS = {"slop", "bugs", "security", "performance", "dead-code", "architecture", "tests"}
 
 
@@ -24,13 +29,13 @@ def tracked_files(root):
 
 
 def selected_files(root, selectors):
-    files = tracked_files(root)
+    files = tracked_files(root) + untracked_files(root)
     selected = set()
     for selector in selectors:
         contained(root, selector)
         matches = [p for p in files if p == selector or p.startswith(selector.rstrip("/") + "/") or fnmatch.fnmatchcase(p, selector)]
         if not matches:
-            raise ValueError(f"File selection matched no tracked paths: {selector}")
+            raise ValueError(f"File selection matched no repository files: {selector}")
         selected.update(matches)
     return sorted(selected)
 
@@ -45,17 +50,19 @@ def scope(root, args):
         base_commit = git(root, "merge-base", args.base, "HEAD").decode().strip()
         files.update(p for p in git(root, "diff", "--name-only", "-z", base_commit, "HEAD").decode().split("\0") if p)
         files.update(p for p in git(root, "diff", "--name-only", "-z", "HEAD").decode().split("\0") if p)
+        files.update(untracked_files(root))
     if args.feature and not (args.files or args.base):
         raise ValueError("Resolve the feature to explicit --files or --base before recording its scope")
     mode = args.mode or ("standard" if args.files or args.base else "full")
     if mode == "full" or not (args.files or args.base):
-        files.update(tracked_files(root))
+        files.update(tracked_files(root) + untracked_files(root))
     dimensions = sorted(set(args.dimension)) or (["bugs", "security"] if mode == "quick" else sorted(DIMENSIONS))
     if not set(dimensions) <= DIMENSIONS:
         raise ValueError("Unknown review dimension; choose from " + ", ".join(sorted(DIMENSIONS)))
     reviewed = "Only " + ", ".join(dimensions) if args.dimension else "All seven dimensions"
     return {"reviewed_commit": current, "source_fingerprint": source_fingerprint(root), "base": args.base,
             "base_commit": base_commit, "feature": args.feature, "mode": mode, "files": sorted(files),
+            "untracked_files": sorted(files.intersection(untracked_files(root))),
             "dimensions": dimensions, "coverage": {
                 "quick": ("Only " + ", ".join(dimensions) + " in selected" if args.dimension else "Selected")
                          + " changes plus direct callers, tests, authorization boundaries, and contracts; other dimensions not reviewed",
@@ -78,9 +85,7 @@ def load_state(root):
 
 @contextmanager
 def state_lock(root):
-    directory = root / ".quality-pass"
-    directory.mkdir(exist_ok=True)
-    path = directory / "state.lock"
+    path = state_directory(root) / "state.lock"
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
@@ -106,11 +111,22 @@ def watched(root, files):
     return snapshots
 
 
+def unmodified(root, files):
+    """True when Git can vouch for every watched file: committed as is, not untracked, ignored, or edited."""
+    try:
+        return bool(commit(root)) and not git(root, "--literal-pathspecs", "status", "--porcelain", "--ignored",
+                                              "--untracked-files=all", "--", *sorted(set(files))).strip()
+    except (ValueError, FileNotFoundError):
+        return False
+
+
 def refresh(root, state):
     for id_, finding in state["findings"].items():
         if finding["watched"] != watched(root, finding["watched"]):
             if finding["verification"]["status"] != "needs-reverification":
                 finding["verification"]["status"] = "needs-reverification"
+                # The change may be the approved fix itself; complete() can still prove that from Git.
+                finding["lapsed_approval"] = bool(finding["approved"] and finding["disposition"] == "open")
                 finding["approved"] = False
                 finding["disposition"] = "open"
                 event(state, "invalidate", id_, reason="Relevant files changed")
@@ -129,15 +145,23 @@ def record(root, state, data):
         raise ValueError("Each finding requires verification evidence and an observed result, including rejected claims")
     if verification["status"] == "demonstrated" and (not verification.get("validation_commands") or not verification.get("reproduction")):
         raise ValueError("Demonstrated findings require reproduction steps and validation commands")
+    if verification["status"] != "rejected" and not contained(root, data["file"]).is_file():
+        raise ValueError(f"Finding file does not exist: {data['file']}; correct the path, or record the claim as rejected")
     id_ = "QP-" + digest({"dimension": data["dimension"], "file": data["file"], "anchor": data["anchor"]})[:12]
     previous = state["findings"].get(id_)
     files = [data["file"], *data.get("related_files", [])]
     snapshot = watched(root, files)
-    # Repeated unchanged claims retain approval/dismissal and do not create duplicate history.
+    # Repeated claims with unchanged evidence retain approval/dismissal and do not create duplicate history.
     if previous and previous["watched"] == snapshot and previous["verification"] == verification:
+        changed = {key: value for key, value in data.items() if key not in MANAGED and previous.get(key) != value}
+        if changed:
+            previous.update(changed, updated_at=now())
+            if previous["disposition"] == "open" and set(changed) - DESCRIPTIVE:
+                previous["approved"] = False
+            event(state, "update", id_, fields=sorted(changed))
         return id_
     finding = {**data, "id": id_, "reviewed_commit": commit(root), "watched": snapshot,
-               "approved": False, "disposition": "dismissed" if verification["status"] == "rejected" else "open",
+               "watched_clean": unmodified(root, files), "approved": False, "lapsed_approval": False, "disposition": "dismissed" if verification["status"] == "rejected" else "open",
                "updated_at": now(), "completed_fixes": previous.get("completed_fixes", []) if previous else []}
     state["findings"][id_] = finding
     event(state, "record", id_, verification_status=verification["status"])
@@ -154,13 +178,39 @@ def approve(state, ids):
         event(state, "approve", id_)
 
 
+def summarize(result):
+    """Decision-relevant part of a gate result; test identities and failure details stay in the run's results.json."""
+    summary = {key: result.get(key) for key in ("commit", "created_at", "configuration_hash", "source_fingerprint", "comparison", "results")}
+    if not summary["results"] and summary["created_at"]:
+        summary["results"] = f".quality-pass/logs/{summary['created_at']}/results.json"
+    summary["gates"] = [{"id": g["id"], "status": g["status"], "exit_code": g.get("exit_code"),
+                         "counts": g.get("counts") or (g.get("evidence") or {}).get("counts")} for g in result["gates"]]
+    return summary
+
+
+def brief_scope(value):
+    """Scope for display; long file lists stay in state.json."""
+    if not value:
+        return value
+    brief = {**value, "file_count": len(value["files"])}
+    for key in ("files", "untracked_files"):
+        if len(value.get(key, [])) > LISTED_FILES:
+            brief[key] = f"{len(value[key])} files; see scope.{key} in .quality-pass/state.json"
+    return brief
+
+
+def only_changed_by(root, finding, fix_commit):
+    """Whether the watched files stayed as reviewed until the fix commit itself changed them."""
+    if not finding.get("watched_clean") or not finding.get("reviewed_commit"):
+        return False
+    try:
+        return not git(root, "--literal-pathspecs", "diff", "--name-only", finding["reviewed_commit"], fix_commit + "^", "--", *finding["watched"]).strip()
+    except ValueError:
+        return False
+
+
 def complete(root, state, args):
-    finding = state["findings"].get(args.id)
-    # Changes made to fix an approved finding are expected here; do not refresh before completion.
-    if not finding or not finding["approved"] or finding["verification"]["status"] != "demonstrated":
-        raise ValueError("Completion requires an approved, demonstrated finding; re-verify stale findings first")
-    if finding["disposition"] == "completed":
-        raise ValueError("Finding is already completed; inspect saved history rather than recording it twice")
+    ids = list(dict.fromkeys(args.ids))
     result = json.loads(Path(args.gate_result).read_text(encoding="utf-8"))
     if result.get("schema_version") != 1 or not result.get("gates"):
         raise ValueError("Completion requires a gate result with executed gates")
@@ -168,21 +218,41 @@ def complete(root, state, args):
             or not result.get("source_fingerprint") or result["source_fingerprint"] != source_fingerprint(root)
             or result.get("source_changed_during_run")):
         raise ValueError("Gate result is stale or belongs to another checkout; rerun gates")
-    if any(g["status"] not in {"PASS", "SKIP"} for g in result["gates"]):
-        raise ValueError("Completion requires passing gates; unresolved failures are not completed fixes")
-    if result.get("comparison", {}).get("status") in {"REGRESSION", "UNKNOWN"}:
+    comparison = result.get("comparison", {}).get("status")
+    if comparison in {"REGRESSION", "UNKNOWN"}:
         raise ValueError("Baseline comparison is not verified; resolve it before completion")
+    unresolved = [g for g in result["gates"] if g["status"] not in {"PASS", "SKIP"}]
+    # Only failures the gate identified as the baseline's own may remain.
+    if unresolved and (comparison not in {"EQUIVALENT", "IMPROVED"} or any(g["status"] != "FAIL" for g in unresolved)):
+        raise ValueError("Completion requires passing gates, or failures identified as equivalent to the baseline")
     fix_commit = git(root, "rev-parse", "--verify", args.fix_commit + "^{commit}").decode().strip()
     if fix_commit != commit(root):
         raise ValueError("Fix commit must be current HEAD, with gates run after committing")
-    if git(root, "diff", "--name-only", "HEAD", "--", *finding["watched"]).strip():
-        raise ValueError("Relevant fix files have uncommitted edits")
-    finding["disposition"] = "completed"
-    finding["watched"] = watched(root, finding["watched"])
-    finding["completed_fixes"].append({"commit": fix_commit, "gate_result": args.gate_result, "completed_at": now()})
-    state["gate_results"].append({"finding_id": args.id, "result": result})
-    event(state, "complete", args.id, commit=fix_commit)
+    # Check every finding before changing any; the fix's own edits are expected, so nothing is refreshed first.
+    for id_ in ids:
+        finding = state["findings"].get(id_)
+        if finding and finding["disposition"] == "completed":
+            raise ValueError(f"Finding is already completed; inspect saved history rather than recording it twice: {id_}")
+        approved = finding and finding["approved"] and finding["verification"]["status"] == "demonstrated"
+        lapsed = finding and finding.get("lapsed_approval") and only_changed_by(root, finding, fix_commit)
+        if not approved and not lapsed:
+            raise ValueError(f"Completion requires an approved, demonstrated finding; re-verify stale findings first: {id_}")
+        if git(root, "diff", "--name-only", "HEAD", "--", *finding["watched"]).strip():
+            raise ValueError(f"Relevant fix files have uncommitted edits: {id_}")
+    summary = summarize(result)
+    if not summary["results"] or not (root / summary["results"]).is_file():
+        summary["results"] = args.gate_result
+    remaining = {g["id"]: sorted(g["evidence"]["failures"]) for g in unresolved}
+    for id_ in ids:
+        finding = state["findings"][id_]
+        finding.update(disposition="completed", approved=True, lapsed_approval=False, watched=watched(root, finding["watched"]))
+        finding["verification"]["status"] = "demonstrated"
+        finding["completed_fixes"].append({"commit": fix_commit, "gate_result": summary["results"], "completed_at": now(),
+                                           "remaining_failures": {gate: len(failures) for gate, failures in remaining.items()}})
+        state["gate_results"].append({"finding_id": id_, "result": summary})
+        event(state, "complete", id_, commit=fix_commit)
     refresh(root, state)
+    return {"completed": ids, "remaining_baseline_failures": remaining}
 
 
 def main(argv=None):
@@ -200,7 +270,7 @@ def main(argv=None):
     approval = commands.add_parser("approve", help="record approval already given by the user")
     approval.add_argument("ids", nargs="+")
     completion = commands.add_parser("complete")
-    completion.add_argument("id")
+    completion.add_argument("ids", nargs="+", help="every finding fixed by the commit")
     completion.add_argument("--fix-commit", required=True)
     completion.add_argument("--gate-result", default=".quality-pass/latest.json")
     commands.add_parser("status", help="invalidate changed findings and show saved progress")
@@ -215,20 +285,23 @@ def main(argv=None):
                 state["scope"] = scope(root, args)
                 state["reviewed_commit"] = state["scope"]["reviewed_commit"]
                 event(state, "scope", mode=state["scope"]["mode"])
-                output = state["scope"]
+                output = brief_scope(state["scope"])
             elif args.command == "record":
                 data = json.loads(Path(args.input).read_text(encoding="utf-8"))
                 output = {"id": record(root, state, data)}
+                missing = [p for p in data.get("related_files", []) if not (root / p).exists()]
+                if missing:
+                    output["missing_related_files"] = missing
             elif args.command == "approve":
                 approve(state, args.ids)
                 output = {"approved_findings": args.ids}
             elif args.command == "complete":
                 # Resolve relative result paths against the selected repository.
                 args.gate_result = str(contained(root, args.gate_result))
-                complete(root, state, args)
-                output = {"completed": args.id}
+                output = complete(root, state, args)
             else:
-                output = state
+                output = {**state, "scope": brief_scope(state["scope"]),
+                          "gate_results": [{**entry, "result": summarize(entry["result"])} for entry in state["gate_results"]]}
             write_json(root / ".quality-pass/state.json", state)
             print(json.dumps(output, indent=2, sort_keys=True))
         return 0

@@ -32,7 +32,11 @@ Example portable JSON configuration:
 
 A .NET repository that opts into Microsoft.Testing.Platform in `global.json` needs an explicit test gate, because discovery uses the VSTest logger syntax: `["dotnet", "test", "--project", "tests/Api.Tests/Api.Tests.csproj", "--no-build", "--report-trx", "--results-directory", "{report_dir}"]` with `{"format": "trx", "path": "{report_dir}/*.trx"}` (requires the TRX report extension in the test project).
 
-Use Jest flags only when the project's runner supports them. Supported report formats are JUnit XML, .NET TRX, Jest JSON, and Go `test -json`. `{report}` and `{report_dir}` are unique to this gate run; `{log}` is its captured output, and `{python}` is the interpreter running the gate. Shell commands must quote path placeholders when paths may contain spaces. Native argv avoids that quoting requirement. Reports must reside under the selected repository and must have been produced by the current command. Malformed, missing, duplicate-identity, or stale reports cannot establish equivalence. Structured test gates with zero tests are `NO_TESTS`.
+Use Jest flags only when the project's runner supports them. Supported report formats are JUnit XML, .NET TRX, Jest JSON, and Go `test -json`. `{report}` and `{report_dir}` are unique to this gate run; `{log}` is its captured output, and `{python}` is the interpreter running the gate. Shell commands must quote path placeholders when paths may contain spaces. Native argv avoids that quoting requirement. Reports must reside under the selected repository and must have been produced by the current command. Malformed, missing, or stale reports, and reports with unnamed tests, cannot establish equivalence. Structured test gates with zero tests are `NO_TESTS`.
+
+### Tests that share a name
+
+Every test gets its own identity. Tests of a project that targets several .NET frameworks end in the framework, `Api.Tests.Orders::Total (net9.0)`. Other repeated .NET names add the assembly or method when that tells them apart. Names that are still identical, such as repeated Jest titles or data rows with one display name, are numbered: `adds`, `adds (2)`. The numbers do not say which test in the source is meant, so when only some tests sharing a name fail, the comparison reports **failure equivalence unknown** and names them. Give them distinct names to make them comparable. Removing one of several tests that share a name removes the highest number, so list that identity in an approved-removals file.
 
 ## Baselines
 
